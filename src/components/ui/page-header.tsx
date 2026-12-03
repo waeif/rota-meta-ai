@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 type PageHeaderProps = {
   eyebrow?: ReactNode;
-  title: string;
+  title: ReactNode;
   description?: string;
   actions?: ReactNode;
 };

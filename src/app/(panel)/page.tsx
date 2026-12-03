@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { news, sortNewsByDate } from "@/lib/mock/news";
 import { posts, postsByStatus } from "@/lib/mock/posts";
-import { currentUser } from "@/lib/mock/user";
+import { getSessionUser } from "@/lib/auth/session";
 import { CurrentDate } from "@/components/dashboard/current-date";
 import { LatestNews } from "@/components/dashboard/latest-news";
 import { RecentContents } from "@/components/dashboard/recent-contents";
@@ -31,6 +31,11 @@ const stats: Stat[] = [
   { label: "Teknoloji Haberi", value: news.length, hint: "Bu hafta toplanan", icon: "newspaper" },
 ];
 
+async function GreetingName() {
+  const user = await getSessionUser();
+  return user ? `, ${user.displayName}` : null;
+}
+
 export default function DashboardPage() {
   const recent = [...posts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
   const upcoming = postsByStatus("planlandi")
@@ -45,7 +50,14 @@ export default function DashboardPage() {
             <CurrentDate />
           </Suspense>
         }
-        title={`Hoş geldin, ${currentUser.firstName}`}
+        title={
+          <>
+            Hoş geldin
+            <Suspense fallback={null}>
+              <GreetingName />
+            </Suspense>
+          </>
+        }
         description="Rota Meta Kariyer Kulübü'nün içerik, onay ve yayın akışına genel bakış."
       />
 

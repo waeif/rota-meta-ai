@@ -1,8 +1,9 @@
+import { Suspense } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Logo } from "./logo";
 import { MobileNav } from "./mobile-nav";
 import { NotificationsMenu } from "./notifications-menu";
-import { UserProfile } from "./user-profile";
+import { UserMenu, UserMenuFallback } from "./user-menu";
 
 export function Topbar() {
   return (
@@ -26,7 +27,9 @@ export function Topbar() {
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
         <NotificationsMenu />
         <span className="hidden h-6 w-px bg-line sm:block" />
-        <UserProfile />
+        <Suspense fallback={<UserMenuFallback />}>
+          <UserMenu />
+        </Suspense>
       </div>
     </header>
   );
