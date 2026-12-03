@@ -1,13 +1,6 @@
-// Temsili veriler. Kimlik doğrulama eklendiğinde oturumdaki kullanıcıyla değiştirilecek.
+// Temsili veriler.
 
 export const INSTAGRAM_HANDLE = "rotametakariyer";
-
-export const currentUser = {
-  name: "Elif Yılmaz",
-  firstName: "Elif",
-  role: "Kulüp Yöneticisi",
-  initials: "EY",
-};
 
 export type Notification = {
   id: string;
