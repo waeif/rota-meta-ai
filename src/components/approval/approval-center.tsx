@@ -209,7 +209,7 @@ export function ApprovalCenter({ items, canDecide }: ApprovalCenterProps) {
                 </div>
               ) : !canDecide ? (
                 <p className="text-sm leading-relaxed text-muted">
-                  Bu içeriği inceleyebilirsin; onaylama ve reddetme kararlarını yalnızca Admin ve Ana Admin verebilir.
+                  Bu içeriği inceleyebilirsin; onaylama ve reddetme kararlarını Editör, Admin ve Ana Admin verebilir.
                 </p>
               ) : (
                 <p className="text-sm leading-relaxed text-muted">

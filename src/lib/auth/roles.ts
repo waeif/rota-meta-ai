@@ -17,7 +17,7 @@ export type Permission = "content.create" | "content.approve";
 
 const permissionRoles: Record<Permission, readonly Role[]> = {
   "content.create": ["ana_admin", "admin", "editor"],
-  "content.approve": ["ana_admin", "admin"],
+  "content.approve": ["ana_admin", "admin", "editor"],
 };
 
 export function can(role: Role, permission: Permission) {
