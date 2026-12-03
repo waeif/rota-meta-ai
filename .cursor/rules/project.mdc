@@ -1,0 +1,54 @@
+---
+description: Rota Meta AI proje kuralları — amaç, teknoloji, tasarım, güvenlik ve çalışma yöntemi
+alwaysApply: true
+---
+
+# Rota Meta AI — Proje Kuralları
+
+## Projenin Amacı
+
+Rota Meta AI, Bartın Üniversitesi Rota Meta Kariyer Kulübü için geliştirilen AI destekli sosyal medya ve kulüp yönetim sistemidir. Ana modüller:
+
+1. Yönetim paneli
+2. AI ile sosyal medya içerik üretimi (Anthropic Claude API)
+3. Instagram içerik takvimi
+4. Yönetici onay sistemi
+5. Instagram otomatik yayınlama (Meta Graph API)
+6. Konuşmacı yönetimi
+7. Etkinlik yönetimi
+8. Sponsor yönetimi
+9. Analiz ve raporlama
+
+Teknolojiler: Next.js App Router, TypeScript, Tailwind CSS, Supabase, Anthropic Claude API, Meta Graph API.
+
+## Dil ve Kod
+
+- Kullanıcı arayüzündeki tüm metinler (buton, başlık, hata mesajı, boş durum vb.) **Türkçe** olmalıdır.
+- Tüm kod **TypeScript** ile yazılır; `any` kullanımından kaçın, tipleri açıkça tanımla.
+- Next.js'in bu projede kurulu sürümüne uy; API ve kurallar için `node_modules/next/dist/docs/` belgelerini kontrol et.
+
+## Tasarım
+
+- Modern ve profesyonel bir **SaaS** görünümü hedefle: temiz yerleşim, tutarlı boşluklar, net tipografi.
+- **Koyu tema ağırlıklı** tasarım kullan; kontrast ve okunabilirliği koru.
+- Stil için Tailwind CSS kullan.
+- Tekrarlanan arayüz parçalarını (kart, buton, tablo, form alanı, modal vb.) **tekrar kullanılabilir bileşenler** olarak oluştur; aynı yapıyı kopyalayıp yapıştırma.
+
+## Bağımlılıklar
+
+- **Gereksiz npm paketi yükleme.** Önce mevcut paketlerle ve platform özellikleriyle çözmeye çalış; yeni paket gerekiyorsa nedenini açıklayıp onay iste.
+
+## Güvenlik
+
+- **API anahtarlarını asla istemci tarafında kullanma.** Claude, Meta Graph ve Supabase service role anahtarları yalnızca sunucu tarafında (Route Handler, Server Action, server-only modüller) kullanılır.
+- Gizli değişkenlere `NEXT_PUBLIC_` öneki verme; bu önek yalnızca gerçekten herkese açık değerler içindir.
+
+## Sosyal Medya Yayınlama
+
+- **Yönetici onayı olmadan hiçbir sosyal medya paylaşımı yapılmaz.** Yayınlama akışı, içeriğin onaylı durumda olduğunu sunucu tarafında doğrulamadan Meta Graph API'ye istek göndermemelidir.
+
+## Çalışma Yöntemi
+
+- **Mevcut çalışan kodu gereksiz yere değiştirme.** Yalnızca görevin gerektirdiği dosyalara dokun.
+- **Büyük değişikliklerden önce plan sun** ve onay al (yeni modül, veritabanı şeması değişikliği, mimari değişiklik vb.).
+- **Her görevi küçük ve test edilebilir parçalara ayır;** her adım tek başına çalışır ve doğrulanabilir olsun.
