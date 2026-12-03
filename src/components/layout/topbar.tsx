@@ -1,14 +1,14 @@
 import { Suspense } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Logo } from "./logo";
-import { MobileNav } from "./mobile-nav";
+import { MemberMobileNav } from "./member-nav";
 import { NotificationsMenu } from "./notifications-menu";
 import { UserMenu, UserMenuFallback } from "./user-menu";
 
 export function Topbar() {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-background px-4 sm:px-6 lg:px-10">
-      <MobileNav />
+      <MemberMobileNav />
       <Logo className="lg:hidden" nameClassName="hidden sm:block" />
 
       <label className="relative ml-4 hidden max-w-sm flex-1 md:block lg:ml-0">

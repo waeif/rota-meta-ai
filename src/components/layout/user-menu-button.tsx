@@ -2,15 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/lib/auth/actions";
+import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
 
 type UserMenuButtonProps = {
   displayName: string;
   email: string;
   initials: string;
+  roleLabel: string;
 };
 
-export function UserMenuButton({ displayName, email, initials }: UserMenuButtonProps) {
+export function UserMenuButton({ displayName, email, initials, roleLabel }: UserMenuButtonProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -46,7 +48,7 @@ export function UserMenuButton({ displayName, email, initials }: UserMenuButtonP
         </span>
         <span className="hidden max-w-40 text-left leading-tight sm:block">
           <span className="block truncate text-sm font-medium text-ink">{displayName}</span>
-          <span className="block truncate text-[11px] text-muted">{email}</span>
+          <span className="block truncate text-[11px] text-muted">{roleLabel}</span>
         </span>
         <Icon name="chevron-down" className="hidden size-4 text-muted sm:block" />
       </button>
@@ -56,6 +58,9 @@ export function UserMenuButton({ displayName, email, initials }: UserMenuButtonP
           <div className="border-b border-line px-4 py-3">
             <p className="truncate text-sm font-medium text-ink">{displayName}</p>
             <p className="truncate text-xs text-muted">{email}</p>
+            <Badge tone="accent" className="mt-2">
+              {roleLabel}
+            </Badge>
           </div>
           <form action={signOut}>
             <button

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { postsByStatus } from "@/lib/mock/posts";
-import { navigation } from "@/lib/navigation";
+import type { Role } from "@/lib/auth/roles";
+import { navigationFor } from "@/lib/navigation";
 import { Icon } from "@/components/ui/icon";
 
 const pendingCount = postsByStatus("onay-bekliyor").length;
@@ -14,16 +15,17 @@ function isActive(href: string, pathname: string) {
 }
 
 type SidebarNavProps = {
+  role?: Role;
   onNavigate?: () => void;
 };
 
-export function SidebarNav({ onNavigate }: SidebarNavProps) {
+export function SidebarNav({ role, onNavigate }: SidebarNavProps) {
   const pathname = usePathname();
 
   return (
     <nav aria-label="Ana menü">
       <ul className="space-y-0.5">
-        {navigation.map((item) => {
+        {navigationFor(role).map((item) => {
           const active = isActive(item.href, pathname);
           return (
             <li key={item.href}>

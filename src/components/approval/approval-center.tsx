@@ -22,7 +22,12 @@ const filters: { id: Filter; label: string }[] = [
   { id: "manuel", label: "Manuel İçerikler" },
 ];
 
-export function ApprovalCenter({ items }: { items: Post[] }) {
+type ApprovalCenterProps = {
+  items: Post[];
+  canDecide: boolean;
+};
+
+export function ApprovalCenter({ items, canDecide }: ApprovalCenterProps) {
   const [filter, setFilter] = useState<Filter>("tumu");
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [selectedId, setSelectedId] = useState(items[0]?.id ?? null);
@@ -202,6 +207,10 @@ export function ApprovalCenter({ items }: { items: Post[] }) {
                     className={inputStyles}
                   />
                 </div>
+              ) : !canDecide ? (
+                <p className="text-sm leading-relaxed text-muted">
+                  Bu içeriği inceleyebilirsin; onaylama ve reddetme kararlarını yalnızca Admin ve Ana Admin verebilir.
+                </p>
               ) : (
                 <p className="text-sm leading-relaxed text-muted">
                   İçeriği önizlemede kontrol et. Onaylanan içerik önerilen tarihte yayınlanmak üzere takvime eklenir;
@@ -210,48 +219,50 @@ export function ApprovalCenter({ items }: { items: Post[] }) {
               )}
             </div>
 
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              {decision ? (
-                <button
-                  type="button"
-                  onClick={() => decide(selected.id, null)}
-                  className={buttonStyles({ variant: "secondary" })}
-                >
-                  <Icon name="undo" className="size-4" />
-                  Kararı Geri Al
-                </button>
-              ) : rejecting ? (
-                <>
-                  <button type="button" onClick={() => setRejecting(false)} className={buttonStyles({ variant: "ghost" })}>
-                    Vazgeç
-                  </button>
+            {canDecide && (
+              <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                {decision ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      decide(selected.id, { status: "reddedildi", note: rejectNote.trim() || undefined })
-                    }
-                    className={buttonStyles({ variant: "danger" })}
+                    onClick={() => decide(selected.id, null)}
+                    className={buttonStyles({ variant: "secondary" })}
                   >
-                    Reddet
+                    <Icon name="undo" className="size-4" />
+                    Kararı Geri Al
                   </button>
-                </>
-              ) : (
-                <>
-                  <button type="button" onClick={() => setRejecting(true)} className={buttonStyles({ variant: "secondary" })}>
-                    <Icon name="x" className="size-4" />
-                    Reddet
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => decide(selected.id, { status: "planlandi" })}
-                    className={buttonStyles()}
-                  >
-                    <Icon name="check" className="size-4" />
-                    Onayla
-                  </button>
-                </>
-              )}
-            </div>
+                ) : rejecting ? (
+                  <>
+                    <button type="button" onClick={() => setRejecting(false)} className={buttonStyles({ variant: "ghost" })}>
+                      Vazgeç
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        decide(selected.id, { status: "reddedildi", note: rejectNote.trim() || undefined })
+                      }
+                      className={buttonStyles({ variant: "danger" })}
+                    >
+                      Reddet
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => setRejecting(true)} className={buttonStyles({ variant: "secondary" })}>
+                      <Icon name="x" className="size-4" />
+                      Reddet
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => decide(selected.id, { status: "planlandi" })}
+                      className={buttonStyles()}
+                    >
+                      <Icon name="check" className="size-4" />
+                      Onayla
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </Card>
       )}

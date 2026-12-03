@@ -12,7 +12,12 @@ const filters: { id: Filter; label: string }[] = [
   ...(Object.entries(newsCategoryLabels) as [NewsCategory, string][]).map(([id, label]) => ({ id, label })),
 ];
 
-export function NewsList({ items }: { items: NewsItem[] }) {
+type NewsListProps = {
+  items: NewsItem[];
+  canCreate: boolean;
+};
+
+export function NewsList({ items, canCreate }: NewsListProps) {
   const [filter, setFilter] = useState<Filter>("tumu");
   const visible = filter === "tumu" ? items : items.filter((item) => item.category === filter);
 
@@ -47,7 +52,7 @@ export function NewsList({ items }: { items: NewsItem[] }) {
 
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {visible.map((item) => (
-          <NewsCard key={item.id} item={item} />
+          <NewsCard key={item.id} item={item} canCreate={canCreate} />
         ))}
       </div>
     </div>

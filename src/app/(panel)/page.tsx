@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { news, sortNewsByDate } from "@/lib/mock/news";
 import { posts, postsByStatus } from "@/lib/mock/posts";
-import { getSessionUser } from "@/lib/auth/session";
+import { getMember } from "@/lib/auth/session";
 import { CurrentDate } from "@/components/dashboard/current-date";
 import { LatestNews } from "@/components/dashboard/latest-news";
 import { RecentContents } from "@/components/dashboard/recent-contents";
@@ -32,8 +32,8 @@ const stats: Stat[] = [
 ];
 
 async function GreetingName() {
-  const user = await getSessionUser();
-  return user ? `, ${user.displayName}` : null;
+  const member = await getMember();
+  return member ? `, ${member.displayName}` : null;
 }
 
 export default function DashboardPage() {
