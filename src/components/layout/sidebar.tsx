@@ -1,6 +1,6 @@
 import { ClubCard } from "./club-card";
 import { Logo } from "./logo";
-import { SidebarNav } from "./sidebar-nav";
+import { MemberSidebarNav } from "./member-nav";
 
 export function Sidebar() {
   return (
@@ -9,7 +9,7 @@ export function Sidebar() {
         <Logo />
       </div>
       <div className="flex-1 overflow-y-auto px-3 py-4">
-        <SidebarNav />
+        <MemberSidebarNav />
       </div>
       <div className="shrink-0 px-3 pb-5">
         <ClubCard />

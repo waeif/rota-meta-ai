@@ -1,0 +1,25 @@
+export const roles = ["ana_admin", "admin", "editor", "goruntuleyici"] as const;
+
+export type Role = (typeof roles)[number];
+
+export const roleLabels: Record<Role, string> = {
+  ana_admin: "Ana Admin",
+  admin: "Admin",
+  editor: "Editör",
+  goruntuleyici: "Görüntüleyici",
+};
+
+export function isRole(value: unknown): value is Role {
+  return typeof value === "string" && (roles as readonly string[]).includes(value);
+}
+
+export type Permission = "content.create" | "content.approve";
+
+const permissionRoles: Record<Permission, readonly Role[]> = {
+  "content.create": ["ana_admin", "admin", "editor"],
+  "content.approve": ["ana_admin", "admin"],
+};
+
+export function can(role: Role, permission: Permission) {
+  return permissionRoles[permission].includes(role);
+}

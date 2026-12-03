@@ -4,7 +4,12 @@ import { newsCategoryLabels, type NewsItem } from "@/lib/mock/news";
 import { buttonStyles } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 
-export function NewsCard({ item }: { item: NewsItem }) {
+type NewsCardProps = {
+  item: NewsItem;
+  canCreate: boolean;
+};
+
+export function NewsCard({ item, canCreate }: NewsCardProps) {
   return (
     <article className="flex flex-col rounded-xl border border-line bg-surface p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3 text-[11px]">
@@ -30,13 +35,15 @@ export function NewsCard({ item }: { item: NewsItem }) {
           <Icon name="external-link" className="size-3.5 shrink-0" />
           <span className="sr-only">(yeni sekmede açılır)</span>
         </a>
-        <Link
-          href={`/icerik-studyosu?haber=${item.id}`}
-          className={buttonStyles({ variant: "secondary", size: "sm" })}
-        >
-          <Icon name="sparkles" className="size-3.5 text-accent" />
-          AI ile İçerik Oluştur
-        </Link>
+        {canCreate && (
+          <Link
+            href={`/icerik-studyosu?haber=${item.id}`}
+            className={buttonStyles({ variant: "secondary", size: "sm" })}
+          >
+            <Icon name="sparkles" className="size-3.5 text-accent" />
+            AI ile İçerik Oluştur
+          </Link>
+        )}
       </div>
     </article>
   );

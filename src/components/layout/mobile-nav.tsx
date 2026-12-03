@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Role } from "@/lib/auth/roles";
 import { Icon } from "@/components/ui/icon";
 import { ClubCard } from "./club-card";
 import { Logo } from "./logo";
 import { SidebarNav } from "./sidebar-nav";
 
-export function MobileNav() {
+export function MobileNav({ role }: { role?: Role }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -52,7 +53,7 @@ export function MobileNav() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto px-3 py-4">
-              <SidebarNav onNavigate={() => setOpen(false)} />
+              <SidebarNav role={role} onNavigate={() => setOpen(false)} />
             </div>
             <div className="shrink-0 px-3 pb-5">
               <ClubCard />

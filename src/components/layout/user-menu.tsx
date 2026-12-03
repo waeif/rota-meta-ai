@@ -1,11 +1,19 @@
-import { getSessionUser } from "@/lib/auth/session";
+import { getMember } from "@/lib/auth/session";
+import { roleLabels } from "@/lib/auth/roles";
 import { UserMenuButton } from "./user-menu-button";
 
 export async function UserMenu() {
-  const user = await getSessionUser();
-  if (!user) return null;
+  const member = await getMember();
+  if (!member) return null;
 
-  return <UserMenuButton displayName={user.displayName} email={user.email} initials={user.initials} />;
+  return (
+    <UserMenuButton
+      displayName={member.displayName}
+      email={member.email}
+      initials={member.initials}
+      roleLabel={roleLabels[member.role]}
+    />
+  );
 }
 
 export function UserMenuFallback() {
