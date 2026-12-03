@@ -15,6 +15,12 @@ const paths = {
       <path d="M18 14h-8M15 18h-5M10 6h8v4h-8z" />
     </>
   ),
+  rss: (
+    <>
+      <path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" />
+      <circle cx="5" cy="19" r="1" />
+    </>
+  ),
   "pen-square": (
     <>
       <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
