@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { news, sortNewsByDate } from "@/lib/mock/news";
+import { after } from "next/server";
+import { ingestNewsIfStale } from "@/lib/news/ingest";
+import { countRecentNews, listNews } from "@/lib/news/items";
 import { posts, postsByStatus } from "@/lib/mock/posts";
 import { getMember } from "@/lib/auth/session";
 import { CurrentDate } from "@/components/dashboard/current-date";
@@ -28,7 +30,6 @@ const stats: Stat[] = [
     hint: "Yönetici incelemesi bekliyor",
     icon: "shield-check",
   },
-  { label: "Teknoloji Haberi", value: news.length, hint: "Bu hafta toplanan", icon: "newspaper" },
 ];
 
 async function GreetingName() {
@@ -36,7 +37,10 @@ async function GreetingName() {
   return member ? `, ${member.displayName}` : null;
 }
 
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  const [latestNews, weeklyNewsCount] = await Promise.all([listNews(3), countRecentNews(7)]);
+  after(ingestNewsIfStale);
+
   const recent = [...posts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
   const upcoming = postsByStatus("planlandi")
     .sort((a, b) => a.publishAt.localeCompare(b.publishAt))
@@ -65,6 +69,9 @@ export default function DashboardPage() {
         {stats.map((stat) => (
           <StatCard key={stat.label} stat={stat} />
         ))}
+        <StatCard
+          stat={{ label: "Teknoloji Haberi", value: weeklyNewsCount, hint: "Son 7 günde toplanan", icon: "newspaper" }}
+        />
       </section>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -72,7 +79,7 @@ export default function DashboardPage() {
         <UpcomingPublications items={upcoming} />
       </div>
 
-      <LatestNews items={sortNewsByDate(news).slice(0, 3)} />
+      <LatestNews items={latestNews.items} />
     </div>
   );
 }
