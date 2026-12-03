@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
+import { after } from "next/server";
 import { hasPermission } from "@/lib/auth/session";
-import { news, sortNewsByDate } from "@/lib/mock/news";
-import { Badge } from "@/components/ui/badge";
+import { ingestNewsIfStale } from "@/lib/news/ingest";
+import { listNews } from "@/lib/news/items";
+import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { FetchNewsButton } from "@/components/news/fetch-news-button";
 import { NewsList } from "@/components/news/news-list";
 
 export const metadata: Metadata = {
@@ -10,17 +13,28 @@ export const metadata: Metadata = {
 };
 
 export default async function NewsPage() {
-  const canCreate = await hasPermission("content.create");
+  const [canCreate, canManage] = await Promise.all([
+    hasPermission("content.create"),
+    hasPermission("news.manage"),
+  ]);
+  const { items, error } = await listNews();
+  after(ingestNewsIfStale);
 
   return (
     <div className="space-y-8">
       <PageHeader
         eyebrow="Gündem"
         title="Teknoloji Haberleri"
-        description="Yapay zekâ, yazılım ve teknoloji dünyasından derlenen haberler. Bir haberden Instagram içeriği oluşturmak için “AI ile İçerik Oluştur” butonunu kullan."
-        actions={<Badge tone="warning">Temsili veriler</Badge>}
+        description="Haber kaynaklarından otomatik olarak toplanan haberler. Bir haberden Instagram içeriği oluşturmak için “AI ile İçerik Oluştur” butonunu kullan."
+        actions={canManage ? <FetchNewsButton /> : undefined}
       />
-      <NewsList items={sortNewsByDate(news)} canCreate={canCreate} />
+      {error ? (
+        <Card className="text-sm text-[#a2452f]">
+          Haberler yüklenemedi. Veritabanı kurulumunun tamamlandığından emin ol ve sayfayı yenile.
+        </Card>
+      ) : (
+        <NewsList items={items} canCreate={canCreate} canDismiss={canManage} />
+      )}
     </div>
   );
 }

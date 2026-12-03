@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { hasPermission } from "@/lib/auth/session";
+import { getNewsItem } from "@/lib/news/items";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { ContentStudio } from "@/components/studio/content-studio";
@@ -9,8 +9,10 @@ export const metadata: Metadata = {
   title: "İçerik Stüdyosu",
 };
 
-export default async function ContentStudioPage() {
+export default async function ContentStudioPage({ searchParams }: PageProps<"/icerik-studyosu">) {
   const canCreate = await hasPermission("content.create");
+  const { haber } = await searchParams;
+  const sourceNews = canCreate && typeof haber === "string" ? await getNewsItem(haber) : null;
 
   return (
     <div className="space-y-8">
@@ -19,14 +21,17 @@ export default async function ContentStudioPage() {
         title="İçerik Stüdyosu"
         description="Instagram gönderini hazırla, önizlemeyi kontrol et ve yönetici onayına gönder."
       />
-      {canCreate ? (
-        <Suspense fallback={<Card className="text-sm text-muted">İçerik stüdyosu yükleniyor…</Card>}>
-          <ContentStudio />
-        </Suspense>
-      ) : (
+      {!canCreate ? (
         <Card className="text-sm text-muted">
           Rolün içerik oluşturmaya izin vermiyor. İçerik hazırlamak için Editör veya daha yüksek bir rol gerekir.
         </Card>
+      ) : (
+        <>
+          {typeof haber === "string" && !sourceNews && (
+            <Card className="text-sm text-muted">Seçilen haber bulunamadı veya haber merkezinden silinmiş.</Card>
+          )}
+          <ContentStudio sourceNews={sourceNews ?? undefined} />
+        </>
       )}
     </div>
   );

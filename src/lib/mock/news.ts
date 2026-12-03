@@ -1,18 +1,9 @@
 // Temsili haber verileri. Haber kaynağı entegrasyonu yapıldığında gerçek verilerle değiştirilecek.
 
-import type { NewsCategory } from "@/lib/news/categories";
+import type { NewsItem } from "@/lib/news/types";
 
 export { newsCategoryLabels, type NewsCategory } from "@/lib/news/categories";
-
-export type NewsItem = {
-  id: string;
-  title: string;
-  summary: string;
-  category: NewsCategory;
-  source: string;
-  sourceUrl: string;
-  publishedAt: string;
-};
+export type { NewsItem } from "@/lib/news/types";
 
 export const news: NewsItem[] = [
   {

@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { formatDate } from "@/lib/format";
-import { newsCategoryLabels, type NewsItem } from "@/lib/mock/news";
+import { newsCategoryLabels } from "@/lib/news/categories";
+import type { NewsItem } from "@/lib/news/types";
 import { buttonStyles } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { DismissNewsButton } from "./dismiss-news-button";
 
 type NewsCardProps = {
   item: NewsItem;
   canCreate: boolean;
+  canDismiss: boolean;
 };
 
-export function NewsCard({ item, canCreate }: NewsCardProps) {
+export function NewsCard({ item, canCreate, canDismiss }: NewsCardProps) {
   return (
     <article className="flex flex-col rounded-xl border border-line bg-surface p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3 text-[11px]">
@@ -35,15 +38,18 @@ export function NewsCard({ item, canCreate }: NewsCardProps) {
           <Icon name="external-link" className="size-3.5 shrink-0" />
           <span className="sr-only">(yeni sekmede açılır)</span>
         </a>
-        {canCreate && (
-          <Link
-            href={`/icerik-studyosu?haber=${item.id}`}
-            className={buttonStyles({ variant: "secondary", size: "sm" })}
-          >
-            <Icon name="sparkles" className="size-3.5 text-accent" />
-            AI ile İçerik Oluştur
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-1">
+          {canDismiss && <DismissNewsButton id={item.id} title={item.title} />}
+          {canCreate && (
+            <Link
+              href={`/icerik-studyosu?haber=${item.id}`}
+              className={buttonStyles({ variant: "secondary", size: "sm" })}
+            >
+              <Icon name="sparkles" className="size-3.5 text-accent" />
+              AI ile İçerik Oluştur
+            </Link>
+          )}
+        </div>
       </div>
     </article>
   );

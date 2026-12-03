@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { newsCategoryLabels, type NewsCategory, type NewsItem } from "@/lib/mock/news";
+import { newsCategoryLabels, type NewsCategory } from "@/lib/news/categories";
+import type { NewsItem } from "@/lib/news/types";
 import { NewsCard } from "./news-card";
 
 type Filter = NewsCategory | "tumu";
@@ -15,9 +16,10 @@ const filters: { id: Filter; label: string }[] = [
 type NewsListProps = {
   items: NewsItem[];
   canCreate: boolean;
+  canDismiss: boolean;
 };
 
-export function NewsList({ items, canCreate }: NewsListProps) {
+export function NewsList({ items, canCreate, canDismiss }: NewsListProps) {
   const [filter, setFilter] = useState<Filter>("tumu");
   const visible = filter === "tumu" ? items : items.filter((item) => item.category === filter);
 
@@ -50,11 +52,19 @@ export function NewsList({ items, canCreate }: NewsListProps) {
         </div>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-        {visible.map((item) => (
-          <NewsCard key={item.id} item={item} canCreate={canCreate} />
-        ))}
-      </div>
+      {visible.length === 0 ? (
+        <p className="rounded-xl border border-line bg-surface p-6 text-center text-sm text-muted">
+          {items.length === 0
+            ? "Haber merkezi henüz boş. Haberler kaynaklardan otomatik olarak çekilir; birkaç dakika sonra tekrar bak."
+            : "Bu kategoride haber yok."}
+        </p>
+      ) : (
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {visible.map((item) => (
+            <NewsCard key={item.id} item={item} canCreate={canCreate} canDismiss={canDismiss} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

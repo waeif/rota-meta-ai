@@ -1,10 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { cn } from "@/lib/cn";
-import { getNewsById, type NewsItem } from "@/lib/mock/news";
+import type { NewsItem } from "@/lib/news/types";
 import { postFormatLabels, type PostFormat } from "@/lib/mock/posts";
 import { buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -33,11 +32,7 @@ function parseHashtags(input: string) {
   return Array.from(new Set(tags));
 }
 
-export function ContentStudio() {
-  const searchParams = useSearchParams();
-  const newsId = searchParams.get("haber");
-  const sourceNews = newsId ? getNewsById(newsId) : undefined;
-
+export function ContentStudio({ sourceNews }: { sourceNews?: NewsItem }) {
   return <StudioEditor key={sourceNews?.id ?? "yeni"} sourceNews={sourceNews} />;
 }
 
