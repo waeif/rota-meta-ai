@@ -13,11 +13,12 @@ export function isRole(value: unknown): value is Role {
   return typeof value === "string" && (roles as readonly string[]).includes(value);
 }
 
-export type Permission = "content.create" | "content.approve";
+export type Permission = "content.create" | "content.approve" | "news_sources.manage";
 
 const permissionRoles: Record<Permission, readonly Role[]> = {
   "content.create": ["ana_admin", "admin", "editor"],
   "content.approve": ["ana_admin", "admin", "editor"],
+  "news_sources.manage": ["ana_admin"],
 };
 
 export function can(role: Role, permission: Permission) {

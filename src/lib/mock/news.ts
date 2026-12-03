@@ -1,14 +1,8 @@
 // Temsili haber verileri. Haber kaynağı entegrasyonu yapıldığında gerçek verilerle değiştirilecek.
 
-export type NewsCategory = "yapay-zeka" | "yazilim" | "teknoloji" | "ai-araclari" | "sirketler";
+import type { NewsCategory } from "@/lib/news/categories";
 
-export const newsCategoryLabels: Record<NewsCategory, string> = {
-  "yapay-zeka": "Yapay Zekâ",
-  yazilim: "Yazılım",
-  teknoloji: "Teknoloji",
-  "ai-araclari": "Yeni AI Araçları",
-  sirketler: "Şirket Gelişmeleri",
-};
+export { newsCategoryLabels, type NewsCategory } from "@/lib/news/categories";
 
 export type NewsItem = {
   id: string;
