@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { dayKey, formatDate } from "@/lib/format";
-import { postFormatLabels, postSourceLabels, postStatusMeta, type Post, type PostStatus } from "@/lib/mock/posts";
+import { postFormatLabels, postSourceLabels, postStatusMeta, type Post, type PostStatus } from "@/lib/posts/types";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { toneDotClasses } from "@/components/ui/tone";
@@ -15,6 +15,8 @@ const WEEKDAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
 const monthFormatter = new Intl.DateTimeFormat("tr-TR", { month: "long", year: "numeric", timeZone: "UTC" });
 
 type Filter = PostStatus | "tumu";
+
+type ScheduledPost = Post & { publishAt: string };
 
 function monthCells(year: number, month: number) {
   const firstWeekday = (new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7;
@@ -42,14 +44,18 @@ export function PublishingCalendar({ posts, initialYear, initialMonth }: Publish
 
   const monthPrefix = toKey(view.year, view.month, 1).slice(0, 7);
   const monthPosts = posts
-    .filter((post) => CALENDAR_STATUSES.includes(post.status) && dayKey(post.publishAt).startsWith(monthPrefix))
-    .sort((a, b) => a.publishAt.localeCompare(b.publishAt));
+    .filter(
+      (post) =>
+        CALENDAR_STATUSES.includes(post.status) && post.publishAt !== null && dayKey(post.publishAt).startsWith(monthPrefix),
+    )
+    .sort((a, b) => (a.publishAt ?? "").localeCompare(b.publishAt ?? ""));
   const visible = filter === "tumu" ? monthPosts : monthPosts.filter((post) => post.status === filter);
 
-  const byDay = new Map<string, Post[]>();
+  const byDay = new Map<string, ScheduledPost[]>();
   for (const post of visible) {
+    if (!post.publishAt) continue;
     const key = dayKey(post.publishAt);
-    byDay.set(key, [...(byDay.get(key) ?? []), post]);
+    byDay.set(key, [...(byDay.get(key) ?? []), { ...post, publishAt: post.publishAt }]);
   }
 
   function shiftMonth(delta: number) {

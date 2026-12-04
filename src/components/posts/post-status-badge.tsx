@@ -1,4 +1,4 @@
-import { postStatusMeta, type PostStatus } from "@/lib/mock/posts";
+import { postStatusMeta, type PostStatus } from "@/lib/posts/types";
 import { Badge } from "@/components/ui/badge";
 
 export function PostStatusBadge({ status }: { status: PostStatus }) {

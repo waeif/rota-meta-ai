@@ -1,19 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { cn } from "@/lib/cn";
-import { formatDate } from "@/lib/format";
-import { getNewsById } from "@/lib/mock/news";
-import { postFormatLabels, postSourceLabels, type Post, type PostSource } from "@/lib/mock/posts";
+import { formatDate, toIstanbulInputValue } from "@/lib/format";
+import { decidePost, updatePostReview } from "@/lib/posts/actions";
+import { CAPTION_LIMIT, postFormatLabels, postSourceLabels, type Post, type PostSource } from "@/lib/posts/types";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { inputStyles } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
+import { HashtagEditor } from "@/components/posts/hashtag-editor";
 import { InstagramPreview } from "@/components/posts/instagram-preview";
-import { PostStatusBadge } from "@/components/posts/post-status-badge";
 
-type Decision = { status: "planlandi" | "reddedildi"; note?: string };
 type Filter = PostSource | "tumu";
 
 const filters: { id: Filter; label: string }[] = [
@@ -29,32 +28,35 @@ type ApprovalCenterProps = {
 
 export function ApprovalCenter({ items, canDecide }: ApprovalCenterProps) {
   const [filter, setFilter] = useState<Filter>("tumu");
-  const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [selectedId, setSelectedId] = useState(items[0]?.id ?? null);
   const [rejecting, setRejecting] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [rejectNote, setRejectNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
 
   const visible = filter === "tumu" ? items : items.filter((item) => item.source === filter);
   const selected = items.find((item) => item.id === selectedId) ?? null;
-  const decision = selected ? decisions[selected.id] : undefined;
-  const pendingCount = items.filter((item) => !decisions[item.id]).length;
-  const sourceNews = selected?.newsId ? getNewsById(selected.newsId) : undefined;
 
   function select(id: string) {
     setSelectedId(id);
     setRejecting(false);
+    setEditing(false);
     setRejectNote("");
+    setError(null);
   }
 
-  function decide(id: string, next: Decision | null) {
-    setDecisions((current) => {
-      const updated = { ...current };
-      if (next) updated[id] = next;
-      else delete updated[id];
-      return updated;
+  function run(action: () => Promise<{ error?: string }>) {
+    setError(null);
+    startTransition(async () => {
+      const result = await action();
+      if (result.error) setError(result.error);
+      else {
+        setRejecting(false);
+        setEditing(false);
+        setRejectNote("");
+      }
     });
-    setRejecting(false);
-    setRejectNote("");
   }
 
   if (items.length === 0) {
@@ -66,8 +68,7 @@ export function ApprovalCenter({ items, canDecide }: ApprovalCenterProps) {
       <div className="space-y-4">
         <div className="flex flex-wrap gap-2">
           {filters.map((option) => {
-            const count =
-              option.id === "tumu" ? items.length : items.filter((item) => item.source === option.id).length;
+            const count = option.id === "tumu" ? items.length : items.filter((item) => item.source === option.id).length;
             const active = filter === option.id;
             return (
               <button
@@ -87,12 +88,11 @@ export function ApprovalCenter({ items, canDecide }: ApprovalCenterProps) {
           })}
         </div>
 
-        <p className="text-xs text-muted">{pendingCount} içerik inceleme bekliyor</p>
+        <p className="text-xs text-muted">{items.length} içerik inceleme bekliyor</p>
 
         <Card padded={false}>
           <ul className="divide-y divide-line">
             {visible.map((item) => {
-              const itemDecision = decisions[item.id];
               const active = item.id === selectedId;
               return (
                 <li key={item.id}>
@@ -110,7 +110,6 @@ export function ApprovalCenter({ items, canDecide }: ApprovalCenterProps) {
                         {item.source === "ai-haber" && <Icon name="sparkles" className="size-3" />}
                         {postSourceLabels[item.source]}
                       </Badge>
-                      {itemDecision && <PostStatusBadge status={itemDecision.status} />}
                     </span>
                     <span className="text-sm font-medium text-ink">{item.title}</span>
                     <span className="text-xs text-muted">
@@ -125,147 +124,274 @@ export function ApprovalCenter({ items, canDecide }: ApprovalCenterProps) {
       </div>
 
       {selected && (
-        <Card className="grid gap-6 xl:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-          <InstagramPreview
-            key={selected.id}
-            title={selected.title}
-            caption={selected.caption}
-            hashtags={selected.hashtags}
-            format={selected.format}
-            slideCount={selected.slideCount}
-          />
-
-          <div className="flex flex-col">
-            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-accent">İnceleme</p>
-            <h2 className="mt-2 font-display text-2xl leading-snug text-ink">{selected.title}</h2>
-
-            <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-y border-line py-5 text-sm">
-              <div>
-                <dt className="text-xs text-muted">Kaynak</dt>
-                <dd className="mt-0.5 text-ink">{postSourceLabels[selected.source]}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">Hazırlayan</dt>
-                <dd className="mt-0.5 text-ink">{selected.author}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">Gönderi türü</dt>
-                <dd className="mt-0.5 text-ink">
-                  {postFormatLabels[selected.format]}
-                  {selected.format === "carousel" && ` · ${selected.slideCount} görsel`}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">Önerilen yayın</dt>
-                <dd className="mt-0.5 text-ink">{formatDate(selected.publishAt, "dateTime")}</dd>
-              </div>
-              {sourceNews && (
-                <div className="col-span-2">
-                  <dt className="text-xs text-muted">Kaynak haber</dt>
-                  <dd className="mt-0.5">
-                    <a
-                      href={sourceNews.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-start gap-1 text-ink hover:text-accent"
-                    >
-                      {sourceNews.title} — {sourceNews.source}
-                      <Icon name="external-link" className="mt-1 size-3 shrink-0" />
-                    </a>
-                  </dd>
-                </div>
-              )}
-            </dl>
-
-            <div className="mt-5 flex-1">
-              {decision ? (
-                <div
-                  role="status"
-                  className={cn(
-                    "rounded-lg border px-4 py-3 text-sm",
-                    decision.status === "planlandi"
-                      ? "border-[#56703f]/20 bg-[#eef2e8] text-[#56703f]"
-                      : "border-[#a2452f]/20 bg-[#f7e6e1] text-[#a2452f]",
-                  )}
-                >
-                  {decision.status === "planlandi"
-                    ? `Onaylandı. İçerik ${formatDate(selected.publishAt, "dateTime")} için yayın takvimine alındı.`
-                    : "Reddedildi. İçerik hazırlayan kişiye geri gönderildi."}
-                  {decision.note && <p className="mt-1 text-xs">Gerekçe: {decision.note}</p>}
-                </div>
-              ) : rejecting ? (
-                <div className="space-y-3">
-                  <label htmlFor="reject-note" className="text-sm font-medium text-ink">
-                    Red gerekçesi <span className="font-normal text-muted">(isteğe bağlı)</span>
-                  </label>
-                  <textarea
-                    id="reject-note"
-                    value={rejectNote}
-                    onChange={(event) => setRejectNote(event.target.value)}
-                    rows={3}
-                    placeholder="Örn. Görsel kalitesi düşük, metin kısaltılmalı…"
-                    className={inputStyles}
-                  />
-                </div>
-              ) : !canDecide ? (
-                <p className="text-sm leading-relaxed text-muted">
-                  Bu içeriği inceleyebilirsin; onaylama ve reddetme kararlarını Editör, Admin ve Ana Admin verebilir.
-                </p>
-              ) : (
-                <p className="text-sm leading-relaxed text-muted">
-                  İçeriği önizlemede kontrol et. Onaylanan içerik önerilen tarihte yayınlanmak üzere takvime eklenir;
-                  onaylanmayan içerik hiçbir koşulda yayınlanmaz.
-                </p>
-              )}
-            </div>
-
-            {canDecide && (
-              <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                {decision ? (
-                  <button
-                    type="button"
-                    onClick={() => decide(selected.id, null)}
-                    className={buttonStyles({ variant: "secondary" })}
-                  >
-                    <Icon name="undo" className="size-4" />
-                    Kararı Geri Al
-                  </button>
-                ) : rejecting ? (
-                  <>
-                    <button type="button" onClick={() => setRejecting(false)} className={buttonStyles({ variant: "ghost" })}>
-                      Vazgeç
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        decide(selected.id, { status: "reddedildi", note: rejectNote.trim() || undefined })
-                      }
-                      className={buttonStyles({ variant: "danger" })}
-                    >
-                      Reddet
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button type="button" onClick={() => setRejecting(true)} className={buttonStyles({ variant: "secondary" })}>
-                      <Icon name="x" className="size-4" />
-                      Reddet
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => decide(selected.id, { status: "planlandi" })}
-                      className={buttonStyles()}
-                    >
-                      <Icon name="check" className="size-4" />
-                      Onayla
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </Card>
+        <ReviewPanel
+          key={selected.id}
+          post={selected}
+          canDecide={canDecide}
+          rejecting={rejecting}
+          editing={editing}
+          rejectNote={rejectNote}
+          error={error}
+          pending={pending}
+          onRejectNote={setRejectNote}
+          onRejecting={setRejecting}
+          onEditing={setEditing}
+          onRun={run}
+        />
       )}
     </div>
+  );
+}
+
+type ReviewPanelProps = {
+  post: Post;
+  canDecide: boolean;
+  rejecting: boolean;
+  editing: boolean;
+  rejectNote: string;
+  error: string | null;
+  pending: boolean;
+  onRejectNote: (value: string) => void;
+  onRejecting: (value: boolean) => void;
+  onEditing: (value: boolean) => void;
+  onRun: (action: () => Promise<{ error?: string }>) => void;
+};
+
+function ReviewPanel({
+  post,
+  canDecide,
+  rejecting,
+  editing,
+  rejectNote,
+  error,
+  pending,
+  onRejectNote,
+  onRejecting,
+  onEditing,
+  onRun,
+}: ReviewPanelProps) {
+  const [title, setTitle] = useState(post.title);
+  const [caption, setCaption] = useState(post.caption);
+  const [hashtags, setHashtags] = useState(post.hashtags);
+  const [publishAt, setPublishAt] = useState(post.publishAt ? toIstanbulInputValue(post.publishAt) : "");
+
+  const previewTitle = editing ? title : post.title;
+  const previewCaption = editing ? caption : post.caption;
+  const previewHashtags = editing ? hashtags : post.hashtags;
+
+  function saveEdits() {
+    onRun(() => updatePostReview(post.id, { title, caption, hashtags, publishAt }));
+  }
+
+  function approve() {
+    onRun(() => decidePost(post.id, "approve", { publishAt }));
+  }
+
+  return (
+    <Card className="grid gap-6 xl:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+        <InstagramPreview
+          title={previewTitle}
+          caption={previewCaption}
+          hashtags={previewHashtags}
+          format={post.format}
+          design={post.slides}
+          slideCount={post.slideCount}
+        />
+
+      <div className="flex flex-col">
+        <div className="flex items-center gap-2">
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-accent">İnceleme</p>
+          {post.aiGenerated && <Badge tone="accent">Yapay zekâ hazırladı</Badge>}
+        </div>
+        <h2 className="mt-2 font-display text-2xl leading-snug text-ink">{post.title}</h2>
+
+        <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-y border-line py-5 text-sm">
+          <div>
+            <dt className="text-xs text-muted">Kaynak</dt>
+            <dd className="mt-0.5 text-ink">{postSourceLabels[post.source]}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">Hazırlayan</dt>
+            <dd className="mt-0.5 text-ink">{post.author}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">Gönderi türü</dt>
+            <dd className="mt-0.5 text-ink">
+              {postFormatLabels[post.format]}
+              {post.format === "carousel" && ` · ${post.slideCount} slayt`}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">Oluşturulma</dt>
+            <dd className="mt-0.5 text-ink">{formatDate(post.createdAt, "dateTime")}</dd>
+          </div>
+          {post.news && (
+            <div className="col-span-2">
+              <dt className="text-xs text-muted">Orijinal kaynak</dt>
+              <dd className="mt-0.5">
+                <a
+                  href={post.news.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-start gap-1 text-ink hover:text-accent"
+                >
+                  {post.news.title} — {post.news.name}
+                  <Icon name="external-link" className="mt-1 size-3 shrink-0" />
+                </a>
+              </dd>
+            </div>
+          )}
+          {post.news?.summary && (
+            <div className="col-span-2">
+              <dt className="text-xs text-muted">Haber özeti</dt>
+              <dd className="mt-0.5 leading-relaxed text-ink">{post.news.summary}</dd>
+            </div>
+          )}
+        </dl>
+
+        {editing && (
+          <div className="mt-5 space-y-4">
+            <label className="block text-sm font-medium text-ink" htmlFor="review-title">
+              Başlık
+            </label>
+            <input id="review-title" value={title} onChange={(event) => setTitle(event.target.value)} className={inputStyles} />
+
+            <label className="block text-sm font-medium text-ink" htmlFor="review-caption">
+              Açıklama metni
+            </label>
+            <textarea
+              id="review-caption"
+              value={caption}
+              onChange={(event) => setCaption(event.target.value)}
+              rows={6}
+              className={cn(inputStyles, "resize-y leading-relaxed")}
+            />
+            <p className={cn("text-xs text-muted", caption.length > CAPTION_LIMIT && "text-[#a2452f]")}>
+              {caption.length.toLocaleString("tr-TR")} / {CAPTION_LIMIT.toLocaleString("tr-TR")} karakter
+            </p>
+
+            <p className="text-sm font-medium text-ink">Hashtag&apos;ler</p>
+            <HashtagEditor id="review-hashtags" value={hashtags} onChange={setHashtags} />
+
+            <label className="block text-sm font-medium text-ink" htmlFor="review-publish-at">
+              Yayın zamanı
+            </label>
+            <input
+              id="review-publish-at"
+              type="datetime-local"
+              value={publishAt}
+              onChange={(event) => setPublishAt(event.target.value)}
+              className={cn(inputStyles, "max-w-64")}
+            />
+          </div>
+        )}
+
+        <div className="mt-5 flex-1 space-y-3">
+          {post.slides.length > 0 && !editing && (
+            <ol className="space-y-2 text-sm">
+              {post.slides.map((slide, index) => (
+                <li key={index} className="rounded-lg border border-line px-3 py-2">
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-muted">Slayt {index + 1}</p>
+                  <p className="mt-0.5 font-medium text-ink">{slide.title}</p>
+                  {slide.body && <p className="mt-0.5 text-muted">{slide.body}</p>}
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {rejecting && (
+            <div className="space-y-3">
+              <label htmlFor="reject-note" className="text-sm font-medium text-ink">
+                Red gerekçesi <span className="font-normal text-muted">(isteğe bağlı)</span>
+              </label>
+              <textarea
+                id="reject-note"
+                value={rejectNote}
+                onChange={(event) => onRejectNote(event.target.value)}
+                rows={3}
+                placeholder="Örn. Görsel kalitesi düşük, metin kısaltılmalı…"
+                className={inputStyles}
+              />
+            </div>
+          )}
+
+          {!canDecide && (
+            <p className="text-sm leading-relaxed text-muted">
+              Bu içeriği inceleyebilirsin; onaylama ve reddetme kararlarını Editör, Admin ve Ana Admin verebilir.
+            </p>
+          )}
+
+          {!editing && !rejecting && canDecide && (
+            <div className="space-y-3">
+              <label className="block text-sm font-medium text-ink" htmlFor="approve-publish-at">
+                Yayın zamanı
+              </label>
+              <input
+                id="approve-publish-at"
+                type="datetime-local"
+                value={publishAt}
+                onChange={(event) => setPublishAt(event.target.value)}
+                className={cn(inputStyles, "max-w-64")}
+              />
+              <p className="text-sm leading-relaxed text-muted">
+                Onaylanan içerik seçilen tarihte yayınlanmak üzere takvime eklenir; onaylanmayan içerik hiçbir koşulda
+                yayınlanmaz.
+              </p>
+            </div>
+          )}
+
+          {error && (
+            <p role="alert" className="rounded-lg border border-[#a2452f]/20 bg-[#f7e6e1] px-4 py-3 text-sm text-[#a2452f]">
+              {error}
+            </p>
+          )}
+        </div>
+
+        {canDecide && (
+          <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            {editing ? (
+              <>
+                <button type="button" onClick={() => onEditing(false)} className={buttonStyles({ variant: "ghost" })}>
+                  Vazgeç
+                </button>
+                <button type="button" onClick={saveEdits} disabled={pending} className={buttonStyles()}>
+                  <Icon name="save" className="size-4" />
+                  {pending ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}
+                </button>
+              </>
+            ) : rejecting ? (
+              <>
+                <button type="button" onClick={() => onRejecting(false)} className={buttonStyles({ variant: "ghost" })}>
+                  Vazgeç
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => onRun(() => decidePost(post.id, "reject", { note: rejectNote }))}
+                  className={buttonStyles({ variant: "danger" })}
+                >
+                  {pending ? "Kaydediliyor…" : "Reddet"}
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" onClick={() => onEditing(true)} className={buttonStyles({ variant: "ghost" })}>
+                  <Icon name="pen-square" className="size-4" />
+                  Düzenle
+                </button>
+                <button type="button" onClick={() => onRejecting(true)} className={buttonStyles({ variant: "secondary" })}>
+                  <Icon name="x" className="size-4" />
+                  Reddet
+                </button>
+                <button type="button" onClick={approve} disabled={pending} className={buttonStyles()}>
+                  <Icon name="check" className="size-4" />
+                  {pending ? "Kaydediliyor…" : "Onayla"}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }

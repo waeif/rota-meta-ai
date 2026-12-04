@@ -4,8 +4,10 @@ import Image from "next/image";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { INSTAGRAM_HANDLE } from "@/lib/mock/user";
-import type { PostFormat } from "@/lib/mock/posts";
+import { canvasSizes, type SlideDesign } from "@/lib/posts/design";
+import type { PostFormat } from "@/lib/posts/types";
 import { Icon } from "@/components/ui/icon";
+import { DesignStage } from "@/components/studio/design-stage";
 
 type InstagramPreviewProps = {
   title: string;
@@ -13,6 +15,7 @@ type InstagramPreviewProps = {
   hashtags: string[];
   format: PostFormat;
   images?: string[];
+  design?: SlideDesign[];
   /** Görsel yüklenmemiş gönderilerde gösterilecek slayt sayısı */
   slideCount?: number;
   className?: string;
@@ -24,13 +27,18 @@ export function InstagramPreview({
   hashtags,
   format,
   images = [],
+  design = [],
   slideCount = 1,
   className,
 }: InstagramPreviewProps) {
   const [index, setIndex] = useState(0);
-  const total = format === "carousel" ? Math.max(images.length, slideCount, 1) : 1;
+  const designed = design.filter((slide) => slide.elements.length > 0);
+  const useDesign = designed.length > 0;
+  const total = useDesign ? (format === "carousel" ? designed.length : 1) : format === "carousel" ? Math.max(images.length, slideCount, 1) : 1;
   const current = Math.min(index, total - 1);
   const image = images[current];
+  const designSlide = useDesign ? designed[current] : undefined;
+  const frame = designSlide ? canvasSizes[designSlide.size] : null;
 
   return (
     <div
@@ -50,8 +58,12 @@ export function InstagramPreview({
         <Icon name="more" className="size-5" />
       </div>
 
-      <div className="relative aspect-square bg-subtle">
-        {image ? (
+      <div className="relative bg-subtle" style={frame ? { aspectRatio: `${frame.width} / ${frame.height}` } : { aspectRatio: "1" }}>
+        {designSlide ? (
+          <div className="absolute inset-0">
+            <DesignStage slide={designSlide} fill />
+          </div>
+        ) : image ? (
           <Image src={image} alt="Gönderi görseli" fill unoptimized className="object-cover" />
         ) : (
           <div className="flex size-full flex-col justify-between bg-[#efe6db] p-6">

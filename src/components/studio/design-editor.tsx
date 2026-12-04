@@ -1,0 +1,580 @@
+"use client";
+
+import { useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import { cn } from "@/lib/cn";
+import {
+  canvasSizes,
+  createImageElement,
+  createSlide,
+  createTextElement,
+  describeSlide,
+  designTemplates,
+  parseStoredSlides,
+  textRoleLabels,
+  textRoles,
+  type CanvasSizeId,
+  type DesignElement,
+  type SlideDesign,
+  type TemplateId,
+  type TextRole,
+} from "@/lib/posts/design";
+import type { PostFormat } from "@/lib/posts/types";
+import { buttonStyles } from "@/components/ui/button";
+import { inputStyles } from "@/components/ui/field";
+import { DesignStage } from "./design-stage";
+import { downloadSlide, readDesignImage } from "./download-slide";
+
+const swatches = ["#F7F4EF", "#FFFFFF", "#EFE6DB", "#D9C7B5", "#8B654A", "#4B382D", "#1F1A17"];
+const TEMPLATE_KEY = "rota-slide-templates";
+
+type SavedTemplate = { id: string; name: string; slide: SlideDesign };
+
+let templateSnapshot = "[]";
+const templateListeners = new Set<() => void>();
+
+function subscribeTemplates(listener: () => void) {
+  templateListeners.add(listener);
+  if (templateListeners.size === 1) {
+    queueMicrotask(() => {
+      try {
+        templateSnapshot = localStorage.getItem(TEMPLATE_KEY) ?? "[]";
+      } catch {
+        templateSnapshot = "[]";
+      }
+      templateListeners.forEach((item) => item());
+    });
+  }
+  return () => templateListeners.delete(listener);
+}
+
+function publishTemplates(raw: string) {
+  localStorage.setItem(TEMPLATE_KEY, raw);
+  templateSnapshot = raw;
+  templateListeners.forEach((listener) => listener());
+}
+
+function parseTemplates(raw: string): SavedTemplate[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const record = item as { id?: unknown; name?: unknown; slide?: unknown };
+      const name = typeof record.name === "string" ? record.name.trim().slice(0, 40) : "";
+      const id = typeof record.id === "string" ? record.id : "";
+      const slide = parseStoredSlides([record.slide])[0];
+      if (!name || !id || !slide) return [];
+      return [{ id, name, slide }];
+    }).slice(0, 8);
+  } catch {
+    return [];
+  }
+}
+
+function elementLabel(element: DesignElement) {
+  return element.kind === "image" ? "Fotoğraf" : textRoleLabels[element.role];
+}
+
+type DesignEditorProps = {
+  slides: SlideDesign[];
+  index: number;
+  format: PostFormat;
+  onSlides: (slides: SlideDesign[]) => void;
+  onIndex: (index: number) => void;
+};
+
+function Pill({ active, children, onClick }: { active?: boolean; children: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "h-8 rounded-full border px-3 text-xs font-medium",
+        active ? "border-accent bg-accent text-white" : "border-line bg-surface text-ink hover:bg-subtle",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Slider({
+  label,
+  min,
+  max,
+  step,
+  value,
+  suffix,
+  onChange,
+}: {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  suffix: string;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="block">
+      <span className="flex items-center justify-between text-xs font-medium text-ink">
+        {label}
+        <span className="tabular-nums text-muted">{suffix}</span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="mt-1 w-full accent-[#8b654a]"
+      />
+    </label>
+  );
+}
+
+function ColorChoices({ value, onChange }: { value: string; onChange: (color: string) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {swatches.map((swatch) => (
+        <button
+          key={swatch}
+          type="button"
+          aria-label={`Renk ${swatch}`}
+          aria-pressed={value.toUpperCase() === swatch}
+          onClick={() => onChange(swatch)}
+          className={cn("size-6 rounded-full border", value.toUpperCase() === swatch ? "border-ink" : "border-line")}
+          style={{ background: swatch }}
+        />
+      ))}
+      <input
+        type="color"
+        value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : "#4B382D"}
+        onChange={(event) => onChange(event.target.value.toUpperCase())}
+        aria-label="Özel renk"
+        className="size-6 cursor-pointer rounded border border-line bg-transparent p-0"
+      />
+    </div>
+  );
+}
+
+export function DesignEditor({ slides, index, format, onSlides, onIndex }: DesignEditorProps) {
+  const [selectedId, setSelectedId] = useState<string | null>("baslik");
+  const [message, setMessage] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [templateName, setTemplateName] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const replaceRef = useRef(false);
+  const templateRaw = useSyncExternalStore(subscribeTemplates, () => templateSnapshot, () => "[]");
+  const savedTemplates = useMemo(() => parseTemplates(templateRaw), [templateRaw]);
+
+  const currentIndex = Math.min(index, slides.length - 1);
+  const slide = slides[currentIndex];
+  if (!slide) return null;
+  const selected = slide.elements.find((item) => item.id === selectedId) ?? null;
+
+  function commit(nextSlides: SlideDesign[], nextIndex = currentIndex) {
+    onSlides(nextSlides);
+    onIndex(nextIndex);
+  }
+
+  function updateSlide(patch: Partial<SlideDesign> | ((item: SlideDesign) => SlideDesign)) {
+    commit(
+      slides.map((item, position) => {
+        if (position !== currentIndex) return item;
+        const next = typeof patch === "function" ? patch(item) : { ...item, ...patch };
+        return describeSlide(next);
+      }),
+    );
+  }
+
+  function patchElement(id: string, patch: Partial<DesignElement>) {
+    updateSlide((item) => ({
+      ...item,
+      elements: item.elements.map((element) => (element.id === id ? { ...element, ...patch } : element)),
+    }));
+  }
+
+  function addElement(element: DesignElement) {
+    if (slide.elements.length >= 12) {
+      setMessage("Bir slaytta en fazla 12 öğe olabilir.");
+      return;
+    }
+    setMessage(null);
+    updateSlide((item) => ({ ...item, elements: [...item.elements, element] }));
+    setSelectedId(element.id);
+  }
+
+  async function addImageFile(file: File | undefined) {
+    if (!file) return;
+    try {
+      const src = await readDesignImage(file);
+      setMessage(null);
+      if (replaceRef.current && selected?.kind === "image") {
+        patchElement(selected.id, { src, scale: 1 });
+      } else {
+        addElement(createImageElement(src));
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Fotoğraf eklenemedi.");
+    } finally {
+      replaceRef.current = false;
+    }
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const file = event.dataTransfer.files[0];
+    if (file) void addImageFile(file);
+  }
+
+  function applyTemplate(template: TemplateId) {
+    const image = slide.elements.find((item) => item.kind === "image" && item.src)?.src ?? "";
+    const heading = slide.elements.find((item) => item.role === "baslik")?.text || "Başlık buraya";
+    const detail = slide.elements.find((item) => item.role === "aciklama")?.text || "";
+    updateSlide(createSlide(template, slide.size, heading, detail, image));
+    setSelectedId(template === "fotograf" ? "foto" : "baslik");
+  }
+
+  function saveTemplate() {
+    const name = templateName.trim().slice(0, 40) || "Şablonum";
+    let stripped = false;
+    const elements = slide.elements.map((element) => {
+      if (element.kind === "image" && element.src.length > 180_000) {
+        stripped = true;
+        return { ...element, src: "" };
+      }
+      return { ...element };
+    });
+    const next: SavedTemplate = {
+      id: crypto.randomUUID(),
+      name,
+      slide: describeSlide({ size: slide.size, background: slide.background, elements }),
+    };
+    const all = [next, ...savedTemplates].slice(0, 8);
+    try {
+      publishTemplates(JSON.stringify(all));
+      setTemplateName("");
+      setMessage(
+        stripped
+          ? "Şablon kaydedildi. Fotoğraf çok büyük olduğu için şablona alınmadı."
+          : "Şablon kaydedildi. Bu tarayıcıda yeniden kullanabilirsin.",
+      );
+    } catch {
+      setMessage("Şablon kaydedilemedi. Tarayıcı deposu dolu.");
+    }
+  }
+
+  function removeTemplate(id: string) {
+    try {
+      publishTemplates(JSON.stringify(savedTemplates.filter((item) => item.id !== id)));
+    } catch {
+      setMessage("Şablon silinemedi.");
+    }
+  }
+
+  function applyStored(template: SavedTemplate) {
+    updateSlide(describeSlide({ ...template.slide, size: slide.size }));
+    setSelectedId(template.slide.elements.find((element) => element.kind === "image")?.id ?? "baslik");
+  }
+
+  function setSize(size: CanvasSizeId) {
+    commit(slides.map((item) => describeSlide({ ...item, size })));
+  }
+
+  async function exportPng() {
+    setExporting(true);
+    setMessage(null);
+    try {
+      await downloadSlide(slide, `rota-slayt-${currentIndex + 1}.png`);
+    } catch {
+      setMessage("Slayt indirilemedi. Tekrar dene.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        {(Object.keys(canvasSizes) as CanvasSizeId[]).map((size) => (
+          <Pill key={size} active={slide.size === size} onClick={() => setSize(size)}>
+            {`${canvasSizes[size].label} ${canvasSizes[size].detail}`}
+          </Pill>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {designTemplates.map((template) => (
+          <Pill key={template.id} onClick={() => applyTemplate(template.id)}>
+            {template.label}
+          </Pill>
+        ))}
+        {savedTemplates.map((template) => (
+          <span key={template.id} className="inline-flex items-center gap-1">
+            <Pill onClick={() => applyStored(template)}>{template.name}</Pill>
+            <button
+              type="button"
+              onClick={() => removeTemplate(template.id)}
+              aria-label={`${template.name} şablonunu sil`}
+              className="grid size-6 place-items-center rounded-full text-muted hover:bg-subtle hover:text-ink"
+            >
+              ×
+            </button>
+          </span>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          value={templateName}
+          onChange={(event) => setTemplateName(event.target.value)}
+          placeholder="Şablon adı"
+          aria-label="Şablon adı"
+          className={cn(inputStyles, "h-8 w-40 text-xs")}
+        />
+        <button type="button" onClick={saveTemplate} className={buttonStyles({ variant: "secondary", size: "sm" })}>
+          Şablon kaydet
+        </button>
+      </div>
+
+      {format === "carousel" && (
+        <div className="flex flex-wrap items-center gap-2">
+          {slides.map((item, position) => (
+            <Pill
+              key={`${item.title}-${position}`}
+              active={position === currentIndex}
+              onClick={() => {
+                onIndex(position);
+                setSelectedId("baslik");
+              }}
+            >
+              {`Slayt ${position + 1}`}
+            </Pill>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              if (slides.length >= 10) return;
+              commit([...slides, createSlide("sade", slide.size, "Yeni slayt", "")], slides.length);
+              setSelectedId("baslik");
+            }}
+            disabled={slides.length >= 10}
+            className={buttonStyles({ variant: "secondary", size: "sm" })}
+          >
+            Slayt ekle
+          </button>
+          {slides.length > 2 && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = slides.filter((_, position) => position !== currentIndex);
+                commit(next, Math.max(0, currentIndex - 1));
+                setSelectedId("baslik");
+              }}
+              className={buttonStyles({ variant: "ghost", size: "sm" })}
+            >
+              Slaytı sil
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-col-reverse gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start">
+        <div onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+          <DesignStage
+            slide={slide}
+            interactive
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onChangeElement={(id, patch) => patchElement(id, patch)}
+          />
+          <p className="mt-2 text-xs text-muted">
+            Öğeyi sürükleyerek taşı, köşesinden boyutlandır. Rengi, yazı boyutunu ve fotoğraf ölçeğini panelden ayarla.
+          </p>
+          <button
+            type="button"
+            onClick={() => void exportPng()}
+            disabled={exporting}
+            className={buttonStyles({ variant: "secondary", size: "sm", className: "mt-3" })}
+          >
+            {exporting ? "Hazırlanıyor…" : "Slaytı PNG indir"}
+          </button>
+        </div>
+
+        <div className="space-y-4 rounded-lg border border-line bg-background p-3">
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-ink">Arka plan rengi</p>
+            <ColorChoices value={slide.background} onChange={(background) => updateSlide({ background })} />
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-ink">Slayttaki öğeler</p>
+            <div className="flex flex-col gap-1">
+              {slide.elements.map((element) => {
+                const active = element.id === selected?.id;
+                return (
+                  <button
+                    key={element.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedId(element.id)}
+                    className={cn(
+                      "rounded-md px-2 py-1.5 text-left text-xs font-medium",
+                      active ? "bg-accent text-white" : "text-ink hover:bg-subtle",
+                    )}
+                  >
+                    {elementLabel(element)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {selected?.kind === "text" && (
+            <div className="space-y-3 border-t border-line pt-3">
+              <p className="text-xs font-medium text-ink">{textRoleLabels[selected.role]}</p>
+              <textarea
+                value={selected.text}
+                onChange={(event) => patchElement(selected.id, { text: event.target.value.slice(0, 400) })}
+                rows={3}
+                className={cn(inputStyles, "resize-y leading-relaxed")}
+              />
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-ink">Yazı rengi</p>
+                <ColorChoices value={selected.color} onChange={(color) => patchElement(selected.id, { color })} />
+              </div>
+              <div className="flex gap-2">
+                <Pill active={selected.font === "display"} onClick={() => patchElement(selected.id, { font: "display" })}>
+                  Serif
+                </Pill>
+                <Pill active={selected.font === "sans"} onClick={() => patchElement(selected.id, { font: "sans" })}>
+                  Düz
+                </Pill>
+              </div>
+              <Slider
+                label="Yazı boyutu"
+                min={16}
+                max={120}
+                step={1}
+                value={selected.fontSize}
+                suffix={`${selected.fontSize} px`}
+                onChange={(fontSize) => patchElement(selected.id, { fontSize })}
+              />
+              <div className="flex gap-2">
+                <Pill active={selected.align === "left"} onClick={() => patchElement(selected.id, { align: "left" })}>
+                  Sola
+                </Pill>
+                <Pill active={selected.align === "center"} onClick={() => patchElement(selected.id, { align: "center" })}>
+                  Ortaya
+                </Pill>
+              </div>
+            </div>
+          )}
+
+          {selected?.kind === "image" && (
+            <div className="space-y-3 border-t border-line pt-3">
+              <p className="text-xs font-medium text-ink">Fotoğraf</p>
+              <Slider
+                label="Fotoğraf ölçeği"
+                min={1}
+                max={2.5}
+                step={0.05}
+                value={selected.scale}
+                suffix={`%${Math.round(selected.scale * 100)}`}
+                onChange={(scale) => patchElement(selected.id, { scale })}
+              />
+              <Slider
+                label="Yatay kırpma"
+                min={0}
+                max={100}
+                step={1}
+                value={selected.focusX}
+                suffix={`${Math.round(selected.focusX)}`}
+                onChange={(focusX) => patchElement(selected.id, { focusX })}
+              />
+              <Slider
+                label="Dikey kırpma"
+                min={0}
+                max={100}
+                step={1}
+                value={selected.focusY}
+                suffix={`${Math.round(selected.focusY)}`}
+                onChange={(focusY) => patchElement(selected.id, { focusY })}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  replaceRef.current = true;
+                  fileRef.current?.click();
+                }}
+                className={buttonStyles({ variant: "secondary", size: "sm" })}
+              >
+                {selected.src ? "Fotoğrafı değiştir" : "Fotoğraf yükle"}
+              </button>
+            </div>
+          )}
+
+          {selected && (
+            <button
+              type="button"
+              onClick={() => {
+                updateSlide((item) => ({ ...item, elements: item.elements.filter((element) => element.id !== selected.id) }));
+                setSelectedId(null);
+              }}
+              className={buttonStyles({ variant: "ghost", size: "sm" })}
+            >
+              Öğeyi sil
+            </button>
+          )}
+
+          <div className="space-y-2 border-t border-line pt-3">
+            <p className="text-xs font-medium text-ink">Öğe ekle</p>
+            <div className="flex flex-wrap gap-2">
+              {textRoles.map((role) => (
+                <button
+                  key={role}
+                  type="button"
+                  onClick={() => addElement(createTextElement(role as TextRole))}
+                  className={buttonStyles({ variant: "secondary", size: "sm" })}
+                >
+                  {textRoleLabels[role]}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  replaceRef.current = false;
+                  fileRef.current?.click();
+                }}
+                className={buttonStyles({ variant: "secondary", size: "sm" })}
+              >
+                Fotoğraf
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {message && (
+        <p role="status" className="rounded-lg border border-line bg-subtle px-3 py-2 text-sm text-ink">
+          {message}
+        </p>
+      )}
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={(event) => {
+          void addImageFile(event.target.files?.[0]);
+          event.target.value = "";
+        }}
+        className="sr-only"
+        tabIndex={-1}
+      />
+    </div>
+  );
+}

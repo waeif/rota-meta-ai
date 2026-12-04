@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatDate } from "@/lib/format";
-import { postFormatLabels, type Post } from "@/lib/mock/posts";
+import { postFormatLabels, type Post } from "@/lib/posts/types";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 
@@ -25,16 +25,18 @@ export function UpcomingPublications({ items, className }: { items: Post[]; clas
           {items.map((post) => (
             <li key={post.id} className="flex gap-4">
               <div className="flex w-12 shrink-0 flex-col items-center justify-center rounded-lg border border-line py-1.5">
-                <span className="font-display text-xl leading-none text-ink">{formatDate(post.publishAt, "day")}</span>
+                <span className="font-display text-xl leading-none text-ink">
+                  {post.publishAt ? formatDate(post.publishAt, "day") : "—"}
+                </span>
                 <span className="mt-1 text-[10px] font-medium uppercase text-accent">
-                  {formatDate(post.publishAt, "monthShort")}
+                  {post.publishAt ? formatDate(post.publishAt, "monthShort") : ""}
                 </span>
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-ink">{post.title}</p>
                 <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
                   <Icon name="clock" className="size-3" />
-                  {formatDate(post.publishAt, "time")} · {postFormatLabels[post.format]}
+                  {post.publishAt ? formatDate(post.publishAt, "time") : "Tarih yok"} · {postFormatLabels[post.format]}
                 </p>
               </div>
             </li>

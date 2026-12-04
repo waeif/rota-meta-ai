@@ -1,16 +1,17 @@
 import { Suspense } from "react";
 import { getMember } from "@/lib/auth/session";
+import { countPostsByStatus } from "@/lib/posts/queries";
 import { MobileNav } from "./mobile-nav";
 import { SidebarNav } from "./sidebar-nav";
 
 async function MemberSidebarNavContent() {
-  const member = await getMember();
-  return <SidebarNav role={member?.role} />;
+  const [member, counts] = await Promise.all([getMember(), countPostsByStatus()]);
+  return <SidebarNav role={member?.role} pendingCount={counts["onay-bekliyor"]} />;
 }
 
 async function MemberMobileNavContent() {
-  const member = await getMember();
-  return <MobileNav role={member?.role} />;
+  const [member, counts] = await Promise.all([getMember(), countPostsByStatus()]);
+  return <MobileNav role={member?.role} pendingCount={counts["onay-bekliyor"]} />;
 }
 
 export function MemberSidebarNav() {

@@ -1,0 +1,151 @@
+import { canvasSizes, type DesignElement, type DesignFont, type SlideDesign } from "@/lib/posts/design";
+
+function primaryFont(font: DesignFont) {
+  const variable = font === "display" ? "--font-newsreader" : "--font-geist-sans";
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
+  const name = raw.split(",")[0]?.trim().replace(/^['"]|['"]$/g, "");
+  return name || (font === "display" ? "Georgia" : "sans-serif");
+}
+
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
+  const lines: string[] = [];
+  for (const paragraph of text.split("\n")) {
+    const words = paragraph.split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      lines.push("");
+      continue;
+    }
+    let line = words[0] ?? "";
+    for (const word of words.slice(1)) {
+      const next = `${line} ${word}`;
+      if (ctx.measureText(next).width > maxWidth) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = next;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function loadImage(src: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Görsel okunamadı"));
+    image.src = src;
+  });
+}
+
+function drawImage(ctx: CanvasRenderingContext2D, image: HTMLImageElement, item: DesignElement, canvasWidth: number, canvasHeight: number) {
+  const boxX = (item.x / 100) * canvasWidth;
+  const boxY = (item.y / 100) * canvasHeight;
+  const boxW = (item.w / 100) * canvasWidth;
+  const boxH = (item.h / 100) * canvasHeight;
+  const imageRatio = image.width / image.height;
+  const boxRatio = boxW / boxH;
+  let drawW: number;
+  let drawH: number;
+  if (imageRatio > boxRatio) {
+    drawH = boxH;
+    drawW = boxH * imageRatio;
+  } else {
+    drawW = boxW;
+    drawH = boxW / imageRatio;
+  }
+  let dx = boxX - (drawW - boxW) * (item.focusX / 100);
+  let dy = boxY - (drawH - boxH) * (item.focusY / 100);
+  const originX = boxX + boxW / 2;
+  const originY = boxY + boxH / 2;
+  dx = originX + (dx - originX) * item.scale;
+  dy = originY + (dy - originY) * item.scale;
+  drawW *= item.scale;
+  drawH *= item.scale;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(boxX, boxY, boxW, boxH);
+  ctx.clip();
+  ctx.drawImage(image, dx, dy, drawW, drawH);
+  ctx.restore();
+}
+
+function drawText(ctx: CanvasRenderingContext2D, item: DesignElement, canvasWidth: number, canvasHeight: number) {
+  const boxX = (item.x / 100) * canvasWidth;
+  const boxY = (item.y / 100) * canvasHeight;
+  const boxW = (item.w / 100) * canvasWidth;
+  const boxH = (item.h / 100) * canvasHeight;
+  const family = primaryFont(item.font);
+  const weight = item.font === "display" ? 500 : 400;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(boxX, boxY, boxW, boxH);
+  ctx.clip();
+  ctx.fillStyle = item.color;
+  ctx.font = `${weight} ${item.fontSize}px "${family}"`;
+  ctx.textAlign = item.align;
+  ctx.textBaseline = "top";
+  if (item.role === "logo") ctx.letterSpacing = "0.12em";
+  const lines = wrapLines(ctx, item.text, boxW);
+  const lineHeight = item.fontSize * 1.2;
+  lines.forEach((line, index) => {
+    const y = boxY + index * lineHeight;
+    if (y > boxY + boxH) return;
+    ctx.fillText(line, item.align === "center" ? boxX + boxW / 2 : boxX, y);
+  });
+  ctx.restore();
+}
+
+/** Slaytı tam çözünürlükte PNG olarak indirir. */
+export async function downloadSlide(slide: SlideDesign, filename: string) {
+  const { width, height } = canvasSizes[slide.size];
+  await document.fonts.ready;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Tuval oluşturulamadı");
+
+  ctx.fillStyle = slide.background;
+  ctx.fillRect(0, 0, width, height);
+
+  for (const item of slide.elements) {
+    if (item.kind === "image" && item.src) drawImage(ctx, await loadImage(item.src), item, width, height);
+    else if (item.kind === "text" && item.text) drawText(ctx, item, width, height);
+  }
+
+  const link = document.createElement("a");
+  link.href = canvas.toDataURL("image/png");
+  link.download = filename;
+  link.click();
+}
+
+/** Yüklenen fotoğrafı kayda sığacak bir JPEG'e çevirir. */
+export async function readDesignImage(file: File) {
+  if (!file.type.startsWith("image/")) throw new Error("Yalnızca görsel yükleyebilirsin.");
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (!bitmap) throw new Error("Bu görsel okunamadı. JPG veya PNG dene.");
+
+  try {
+    let maxSide = 1280;
+    let quality = 0.82;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const fitted = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * fitted));
+      canvas.height = Math.max(1, Math.round(bitmap.height * fitted));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Görsel hazırlanamadı.");
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const data = canvas.toDataURL("image/jpeg", quality);
+      if (data.length <= 480_000) return data;
+      quality -= 0.1;
+      maxSide = Math.round(maxSide * 0.75);
+    }
+    throw new Error("Fotoğraf çok büyük. Daha küçük bir görsel dene.");
+  } finally {
+    bitmap.close();
+  }
+}
