@@ -19,7 +19,7 @@ export default async function ContentStudioPage({ searchParams }: PageProps<"/ic
       <PageHeader
         eyebrow="Üretim"
         title="İçerik Stüdyosu"
-        description="Instagram gönderini hazırla, önizlemeyi kontrol et ve yönetici onayına gönder."
+        description="Slaytın rengini, yazısını ve fotoğrafını ayarla; sonra yönetici onayına gönder."
       />
       {!canCreate ? (
         <Card className="text-sm text-muted">

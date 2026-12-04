@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatDate } from "@/lib/format";
-import { postFormatLabels, postSourceLabels, type Post } from "@/lib/mock/posts";
+import { postFormatLabels, postSourceLabels, type Post } from "@/lib/posts/types";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { PostStatusBadge } from "@/components/posts/post-status-badge";
@@ -27,8 +27,11 @@ export function RecentContents({ items, className }: { items: Post[]; className?
         <span className="text-right">Oluşturulma</span>
       </div>
 
-      <ul className="divide-y divide-line">
-        {items.map((post) => (
+      {items.length === 0 ? (
+        <p className="pt-4 text-sm text-muted">Henüz içerik hazırlanmadı. İçerik Stüdyosu&apos;ndan ilk gönderini oluştur.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {items.map((post) => (
           <li key={post.id} className={`py-3.5 ${columns}`}>
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-ink">{post.title}</p>
@@ -46,8 +49,9 @@ export function RecentContents({ items, className }: { items: Post[]; className?
               </span>
             </div>
           </li>
-        ))}
-      </ul>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }

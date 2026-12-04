@@ -3,12 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
-import { postsByStatus } from "@/lib/mock/posts";
 import type { Role } from "@/lib/auth/roles";
 import { navigationFor } from "@/lib/navigation";
 import { Icon } from "@/components/ui/icon";
-
-const pendingCount = postsByStatus("onay-bekliyor").length;
 
 function isActive(href: string, pathname: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
@@ -16,10 +13,11 @@ function isActive(href: string, pathname: string) {
 
 type SidebarNavProps = {
   role?: Role;
+  pendingCount?: number;
   onNavigate?: () => void;
 };
 
-export function SidebarNav({ role, onNavigate }: SidebarNavProps) {
+export function SidebarNav({ role, pendingCount = 0, onNavigate }: SidebarNavProps) {
   const pathname = usePathname();
 
   return (

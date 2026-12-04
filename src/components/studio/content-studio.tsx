@@ -1,36 +1,28 @@
 "use client";
 
-import Image from "next/image";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import Link from "next/link";
+import { useState, useTransition } from "react";
 import { cn } from "@/lib/cn";
 import type { NewsItem } from "@/lib/news/types";
-import { postFormatLabels, type PostFormat } from "@/lib/mock/posts";
+import { savePost } from "@/lib/posts/actions";
+import { createSlide, type SlideDesign } from "@/lib/posts/design";
+import { CAPTION_LIMIT, HASHTAG_LIMIT, postFormatLabels, type PostFormat } from "@/lib/posts/types";
 import { buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, inputStyles } from "@/components/ui/field";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { HashtagEditor } from "@/components/posts/hashtag-editor";
 import { InstagramPreview } from "@/components/posts/instagram-preview";
+import { DesignEditor } from "./design-editor";
 
-const CAPTION_LIMIT = 2200;
-const HASHTAG_LIMIT = 30;
 const CAROUSEL_LIMIT = 10;
 
 const formatOptions: { id: PostFormat; icon: IconName; description: string }[] = [
-  { id: "tekli", icon: "square", description: "Tek görselli gönderi" },
-  { id: "carousel", icon: "layers", description: `2–${CAROUSEL_LIMIT} görsel, kaydırmalı` },
+  { id: "tekli", icon: "square", description: "Tek slaytlık gönderi" },
+  { id: "carousel", icon: "layers", description: `2–${CAROUSEL_LIMIT} slayt, kaydırmalı` },
 ];
 
-type UploadedImage = { id: string; url: string; name: string };
-type Notice = { tone: "success" | "info"; text: string };
-
-function parseHashtags(input: string) {
-  const tags = input
-    .split(/[\s,]+/)
-    .map((tag) => tag.replace(/^#+/, "").trim())
-    .filter(Boolean)
-    .map((tag) => `#${tag}`);
-  return Array.from(new Set(tags));
-}
+type Notice = { tone: "success" | "info"; text: string; link?: boolean };
 
 export function ContentStudio({ sourceNews }: { sourceNews?: NewsItem }) {
   return <StudioEditor key={sourceNews?.id ?? "yeni"} sourceNews={sourceNews} />;
@@ -38,71 +30,27 @@ export function ContentStudio({ sourceNews }: { sourceNews?: NewsItem }) {
 
 function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
   const [title, setTitle] = useState(sourceNews?.title ?? "");
-  const [caption, setCaption] = useState(
-    sourceNews ? `${sourceNews.summary}\n\nKaynak: ${sourceNews.source}` : "",
-  );
-  const [hashtagInput, setHashtagInput] = useState(sourceNews ? "#teknoloji #rotametakariyer" : "");
+  const [caption, setCaption] = useState(sourceNews ? `${sourceNews.summary}\n\nKaynak: ${sourceNews.source}` : "");
+  const [hashtags, setHashtags] = useState<string[]>(sourceNews ? ["#teknoloji", "#rotametakariyer"] : []);
+  const [postId, setPostId] = useState<string>();
+  const [saving, startSaving] = useTransition();
   const [format, setFormat] = useState<PostFormat>("tekli");
-  const [images, setImages] = useState<UploadedImage[]>([]);
+  const [slides, setSlides] = useState<SlideDesign[]>(() => [
+    createSlide("sade", "dikey", sourceNews?.title || "Başlık buraya", sourceNews?.summary || ""),
+  ]);
+  const [slideIndex, setSlideIndex] = useState(0);
   const [errors, setErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [dragging, setDragging] = useState(false);
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const nextImageId = useRef(0);
-  const objectUrls = useRef(new Set<string>());
-
-  useEffect(() => {
-    const urls = objectUrls.current;
-    return () => urls.forEach((url) => URL.revokeObjectURL(url));
-  }, []);
-
-  const hashtags = parseHashtags(hashtagInput);
-  const imageLimit = format === "carousel" ? CAROUSEL_LIMIT : 1;
-
-  function release(image: UploadedImage) {
-    URL.revokeObjectURL(image.url);
-    objectUrls.current.delete(image.url);
-  }
-
-  function addFiles(fileList: FileList | null) {
-    const files = Array.from(fileList ?? []).filter((file) => file.type.startsWith("image/"));
-    if (files.length === 0) return;
-
-    const added = files.map((file) => {
-      const url = URL.createObjectURL(file);
-      objectUrls.current.add(url);
-      return { id: `gorsel-${nextImageId.current++}`, url, name: file.name };
-    });
-    const merged = format === "carousel" ? [...images, ...added] : added;
-    const kept = merged.slice(0, imageLimit);
-    [...images, ...added].filter((image) => !kept.includes(image)).forEach(release);
-
-    setImages(kept);
-    if (merged.length > imageLimit && format === "carousel") {
-      setNotice({ tone: "info", text: `Carousel en fazla ${CAROUSEL_LIMIT} görsel içerebilir.` });
-    }
-  }
-
-  function removeImage(id: string) {
-    const image = images.find((item) => item.id === id);
-    if (image) release(image);
-    setImages(images.filter((item) => item.id !== id));
-  }
 
   function changeFormat(next: PostFormat) {
     setFormat(next);
-    if (next === "tekli" && images.length > 1) {
-      images.slice(1).forEach(release);
-      setImages(images.slice(0, 1));
-      setNotice({ tone: "info", text: "Tekli gönderide yalnızca ilk görsel korundu." });
-    }
-  }
-
-  function onDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setDragging(false);
-    addFiles(event.dataTransfer.files);
+    setSlides((current) => {
+      if (next === "tekli") return current.slice(0, 1);
+      if (current.length >= 2) return current;
+      const size = current[0]?.size ?? "dikey";
+      return [...current, createSlide("sade", size, "İkinci slayt", "")];
+    });
+    setSlideIndex(0);
   }
 
   function validateForApproval() {
@@ -111,34 +59,46 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
     if (!caption.trim()) problems.push("Açıklama metnini girin.");
     if (caption.length > CAPTION_LIMIT) problems.push(`Açıklama en fazla ${CAPTION_LIMIT} karakter olabilir.`);
     if (hashtags.length > HASHTAG_LIMIT) problems.push(`En fazla ${HASHTAG_LIMIT} hashtag kullanılabilir.`);
-    if (images.length === 0) problems.push("En az bir görsel yükleyin.");
-    if (format === "carousel" && images.length === 1) problems.push("Carousel için en az 2 görsel yükleyin.");
     return problems;
   }
 
-  function saveDraft() {
-    if (!title.trim() && !caption.trim()) {
-      setErrors(["Taslak kaydetmek için en azından başlık veya açıklama girin."]);
-      setNotice(null);
-      return;
-    }
-    setErrors([]);
-    setNotice({
-      tone: "success",
-      text: "Taslak kaydedildi. Veritabanı bağlantısı henüz olmadığı için sayfa yenilenince kaybolur.",
-    });
-  }
-
-  function submitForApproval() {
-    const problems = validateForApproval();
+  function persist(submit: boolean) {
+    const problems = submit ? validateForApproval() : title.trim() ? [] : ["Taslak kaydetmek için başlık girin."];
+    const weight = JSON.stringify(slides).length;
+    if (weight > 5_500_000) problems.push("Tasarım çok büyük. Daha az fotoğraf kullan veya bir slayt sil.");
     setErrors(problems);
     if (problems.length > 0) {
       setNotice(null);
       return;
     }
-    setNotice({
-      tone: "success",
-      text: "İçerik onaya gönderildi. Yönetici onayından sonra yayın takvimine eklenecek. (Temsili işlem)",
+
+    const visibleSlides = format === "carousel" ? slides : slides.slice(0, 1);
+    startSaving(async () => {
+      const result = await savePost({
+        id: postId,
+        title,
+        caption,
+        hashtags,
+        format,
+        slides: visibleSlides,
+        newsId: sourceNews?.id,
+        submit,
+      });
+      if (result.error || !result.id) {
+        setErrors([result.error ?? "İçerik kaydedilemedi. Tekrar dene."]);
+        setNotice(null);
+        return;
+      }
+      setPostId(result.id);
+      setNotice(
+        submit
+          ? {
+              tone: "success",
+              text: "İçerik Onay Merkezi'ne gönderildi. Yönetici onayından sonra yayın takvimine eklenecek.",
+              link: true,
+            }
+          : { tone: "success", text: "Taslak, tasarımıyla birlikte kaydedildi." },
+      );
     });
   }
 
@@ -148,6 +108,8 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
       text: "AI ile metin geliştirme, Claude API entegrasyonu tamamlandığında kullanılabilecek.",
     });
   }
+
+  const previewSlides = format === "carousel" ? slides : slides.slice(0, 1);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
@@ -200,6 +162,14 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
           </div>
         </fieldset>
 
+        <DesignEditor
+          slides={slides}
+          index={slideIndex}
+          format={format}
+          onSlides={setSlides}
+          onIndex={setSlideIndex}
+        />
+
         <Field label="Gönderi başlığı" htmlFor="title" hint="Instagram'da görünmez; ekip içi takip ve onay süreci için kullanılır.">
           <input
             id="title"
@@ -235,90 +205,9 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
           />
         </Field>
 
-        <Field
-          label="Hashtag'ler"
-          htmlFor="hashtags"
-          hint={
-            <span className={cn(hashtags.length > HASHTAG_LIMIT && "text-[#a2452f]")}>
-              Boşluk veya virgülle ayır · {hashtags.length} / {HASHTAG_LIMIT}
-            </span>
-          }
-        >
-          <input
-            id="hashtags"
-            value={hashtagInput}
-            onChange={(event) => setHashtagInput(event.target.value)}
-            placeholder="#kariyer #teknoloji #rotametakariyer"
-            className={inputStyles}
-          />
+        <Field label="Hashtag'ler" htmlFor="hashtags">
+          <HashtagEditor id="hashtags" value={hashtags} onChange={setHashtags} />
         </Field>
-
-        <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <p className="text-sm font-medium text-ink">Görseller</p>
-            <span className="text-xs text-muted tabular-nums">
-              {images.length} / {imageLimit}
-            </span>
-          </div>
-
-          <div
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={onDrop}
-            className={cn(
-              "flex flex-col items-center justify-center rounded-lg border border-dashed px-4 py-8 text-center",
-              dragging ? "border-accent bg-accent/5" : "border-sand bg-background",
-            )}
-          >
-            <Icon name="upload" className="size-6 text-accent" />
-            <p className="mt-2 text-sm text-ink">Görselleri buraya sürükle veya</p>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={format === "carousel" && images.length >= imageLimit}
-              className={buttonStyles({ variant: "secondary", size: "sm", className: "mt-3" })}
-            >
-              Bilgisayardan seç
-            </button>
-            <p className="mt-2 text-xs text-muted">JPG veya PNG · Instagram için 1080×1080 önerilir</p>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple={format === "carousel"}
-              onChange={(event) => {
-                addFiles(event.target.files);
-                event.target.value = "";
-              }}
-              className="sr-only"
-              tabIndex={-1}
-            />
-          </div>
-
-          {images.length > 0 && (
-            <ul className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-5">
-              {images.map((image, position) => (
-                <li key={image.id} className="relative aspect-square overflow-hidden rounded-lg border border-line">
-                  <Image src={image.url} alt={image.name} fill unoptimized className="object-cover" />
-                  <span className="absolute left-1.5 top-1.5 rounded bg-white/90 px-1.5 text-[10px] font-medium text-ink">
-                    {position + 1}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removeImage(image.id)}
-                    aria-label={`${image.name} görselini kaldır`}
-                    className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-white/90 text-ink hover:text-[#a2452f]"
-                  >
-                    <Icon name="x" className="size-3.5" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
 
         {errors.length > 0 && (
           <div role="alert" className="rounded-lg border border-[#a2452f]/20 bg-[#f7e6e1] px-4 py-3 text-sm text-[#a2452f]">
@@ -335,40 +224,37 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
             role="status"
             className={cn(
               "rounded-lg border px-4 py-3 text-sm",
-              notice.tone === "success"
-                ? "border-[#56703f]/20 bg-[#eef2e8] text-[#56703f]"
-                : "border-line bg-subtle text-ink",
+              notice.tone === "success" ? "border-[#56703f]/20 bg-[#eef2e8] text-[#56703f]" : "border-line bg-subtle text-ink",
             )}
           >
             {notice.text}
+            {notice.link && (
+              <>
+                {" "}
+                <Link href="/onay-merkezi" className="font-medium underline underline-offset-2">
+                  Onay Merkezi&apos;ni aç
+                </Link>
+              </>
+            )}
           </p>
         )}
 
         <div className="flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:justify-end">
-          <button type="button" onClick={saveDraft} className={buttonStyles({ variant: "secondary" })}>
+          <button type="button" onClick={() => persist(false)} disabled={saving} className={buttonStyles({ variant: "secondary" })}>
             <Icon name="save" className="size-4" />
             Taslak Kaydet
           </button>
-          <button type="button" onClick={submitForApproval} className={buttonStyles()}>
+          <button type="button" onClick={() => persist(true)} disabled={saving} className={buttonStyles()}>
             <Icon name="send" className="size-4" />
-            Onaya Gönder
+            {saving ? "Kaydediliyor…" : "Onaya Gönder"}
           </button>
         </div>
       </Card>
 
       <aside className="lg:sticky lg:top-24">
         <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-muted">Instagram önizlemesi</p>
-        <InstagramPreview
-          title={title}
-          caption={caption}
-          hashtags={hashtags}
-          format={format}
-          images={images.map((image) => image.url)}
-          slideCount={format === "carousel" ? 2 : 1}
-        />
-        <p className="mt-3 text-center text-xs text-muted">
-          İçerik, yönetici onayı olmadan yayınlanmaz.
-        </p>
+        <InstagramPreview title={title} caption={caption} hashtags={hashtags} format={format} design={previewSlides} />
+        <p className="mt-3 text-center text-xs text-muted">İçerik, yönetici onayı olmadan yayınlanmaz.</p>
       </aside>
     </div>
   );
