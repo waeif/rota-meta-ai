@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { hasPermission } from "@/lib/auth/session";
 import { refreshNewsInBackground } from "@/lib/news/ingest";
 import { listNews } from "@/lib/news/items";
+import { getClubSettings } from "@/lib/settings/club-settings";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { FetchNewsButton } from "@/components/news/fetch-news-button";
@@ -17,7 +18,7 @@ export default async function NewsPage() {
     hasPermission("content.create"),
     hasPermission("news.manage"),
   ]);
-  const { items, error } = await listNews();
+  const [{ items, error }, settings] = await Promise.all([listNews(), getClubSettings()]);
   after(refreshNewsInBackground);
 
   return (
@@ -33,7 +34,12 @@ export default async function NewsPage() {
           Haberler yüklenemedi. Veritabanı kurulumunun tamamlandığından emin ol ve sayfayı yenile.
         </Card>
       ) : (
-        <NewsList items={items} canCreate={canCreate} canDismiss={canManage} />
+        <NewsList
+          items={items}
+          canCreate={canCreate}
+          canDismiss={canManage}
+          recommendedScore={settings.recommendedScore}
+        />
       )}
     </div>
   );

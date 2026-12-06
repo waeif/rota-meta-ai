@@ -1,5 +1,6 @@
 import { aiConfigured, aiErrorMessage, generateJson } from "@/lib/ai/provider";
-import { CLUB_VOICE, fenced } from "@/lib/ai/prompts";
+import { clubVoice, fenced } from "@/lib/ai/prompts";
+import { getClubSettingsForBackground, type ClubSettings } from "@/lib/settings/club-settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aiTopics, isAiTopic, type AiTopic } from "./ai-topics";
 
@@ -19,7 +20,7 @@ const UNDEFINED_COLUMN = "42703";
 type PendingRow = { id: string; title: string; summary: string; source_name: string; ai_attempts: number };
 type ReferenceRow = { id: string; title: string; source_name: string };
 
-export type EvaluationResult = { evaluated: number; failed: number; duplicates?: number; error?: string };
+export type EvaluationResult = { evaluated: number; failed: number; duplicates?: number; disabled?: boolean; error?: string };
 
 type Verdict = { score: number; relevant: boolean; topic: AiTopic; reason: string; duplicateOf: string | null };
 
@@ -45,7 +46,10 @@ function normalizeTitle(title: string) {
     .trim();
 }
 
-async function evaluateBatch(rows: PendingRow[], references: ReferenceRow[]) {
+const DEFAULT_GUIDE = `Yüksek puan: öğrencilerin kariyerine, yazılım ve yapay zekâ becerilerine, staj/iş/burs/yarışma fırsatlarına, girişimciliğe doğrudan dokunan haberler.
+Düşük puan: magazin, siyaset, suç, borsa/kripto spekülasyonu, yalnızca ürün reklamı, öğrenciye faydası olmayan şirket içi gelişmeler.`;
+
+async function evaluateBatch(rows: PendingRow[], references: ReferenceRow[], settings: ClubSettings) {
   const list = rows
     .map((row, index) => fenced(`H${index + 1}`, `Başlık: ${row.title}\nKaynak: ${row.source_name}\nÖzet: ${row.summary.slice(0, 500)}`))
     .join("\n\n");
@@ -61,11 +65,10 @@ Bir haber, yukarıdaki K haberlerinden biriyle ya da kendinden ÖNCEKİ bir H ha
       : "";
 
   const result = await generateJson({
-    system: CLUB_VOICE,
+    system: clubVoice(settings.aiVoice),
     temperature: 0.2,
     prompt: `Aşağıdaki ${rows.length} haberi kulübün Instagram hesabında paylaşmaya uygunluk açısından değerlendir.
-Yüksek puan: öğrencilerin kariyerine, yazılım ve yapay zekâ becerilerine, staj/iş/burs/yarışma fırsatlarına, girişimciliğe doğrudan dokunan haberler.
-Düşük puan: magazin, siyaset, suç, borsa/kripto spekülasyonu, yalnızca ürün reklamı, öğrenciye faydası olmayan şirket içi gelişmeler.
+${settings.aiEvaluationGuide.trim() || DEFAULT_GUIDE}
 
 ${list}${duplicateRules}
 
@@ -91,6 +94,8 @@ Yalnızca şu JSON nesnesiyle yanıt ver; "items" dizisinde her haber için sır
 /** Puanlanmamış en yeni haberleri yapay zekâya değerlendirtir ve sonucu kaydeder. */
 export async function evaluatePendingNews(limit = BATCH_SIZE): Promise<EvaluationResult> {
   if (!aiConfigured()) return { evaluated: 0, failed: 0 };
+  const settings = await getClubSettingsForBackground();
+  if (!settings.autoEvaluate) return { evaluated: 0, failed: 0, disabled: true };
 
   const supabase = createAdminClient();
   const since = new Date(Date.now() - LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
@@ -123,7 +128,7 @@ export async function evaluatePendingNews(limit = BATCH_SIZE): Promise<Evaluatio
 
   let verdicts: Map<number, Verdict>;
   try {
-    verdicts = await evaluateBatch(data, references);
+    verdicts = await evaluateBatch(data, references, settings);
   } catch (batchError) {
     // Ağ, kota veya anahtar sorunu haberin suçu değil: deneme sayacı artmaz, sonraki turda yeniden denenir.
     return { evaluated: 0, failed: data.length, error: aiErrorMessage(batchError) };

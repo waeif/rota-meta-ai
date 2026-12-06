@@ -17,15 +17,23 @@ type NewsCardProps = {
   alsoReportedBy?: string[];
   /** Bu haber bir tekrarsa, asıl haberin başlığı. */
   duplicateOfTitle?: string;
+  recommendedScore?: number;
 };
 
-function scoreTone(score: number, relevant: boolean): Tone {
-  if (relevant && score >= RECOMMENDED_SCORE) return "success";
+function scoreTone(score: number, relevant: boolean, threshold: number): Tone {
+  if (relevant && score >= threshold) return "success";
   if (score >= 5) return "warning";
   return "neutral";
 }
 
-export function NewsCard({ item, canCreate, canDismiss, alsoReportedBy = [], duplicateOfTitle }: NewsCardProps) {
+export function NewsCard({
+  item,
+  canCreate,
+  canDismiss,
+  alsoReportedBy = [],
+  duplicateOfTitle,
+  recommendedScore = RECOMMENDED_SCORE,
+}: NewsCardProps) {
   const ai = item.ai ?? null;
   return (
     <article className="flex flex-col rounded-xl border border-line bg-surface p-5 sm:p-6">
@@ -50,12 +58,12 @@ export function NewsCard({ item, canCreate, canDismiss, alsoReportedBy = [], dup
       {ai && (
         <div className="mt-4 rounded-lg border border-line bg-subtle/60 px-3 py-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone={scoreTone(ai.score, ai.relevant)}>
+            <Badge tone={scoreTone(ai.score, ai.relevant, recommendedScore)}>
               <Icon name="sparkles" className="size-3" />
               AI puanı {ai.score}/10
             </Badge>
             <Badge>{aiTopicLabels[ai.topic]}</Badge>
-            {ai.relevant && ai.score >= RECOMMENDED_SCORE && !duplicateOfTitle && <Badge tone="accent">Önerilen</Badge>}
+            {ai.relevant && ai.score >= recommendedScore && !duplicateOfTitle && <Badge tone="accent">Önerilen</Badge>}
             {duplicateOfTitle && <Badge tone="warning">Tekrar</Badge>}
           </div>
           {ai.reason && <p className="mt-1.5 text-xs leading-relaxed text-muted">{ai.reason}</p>}

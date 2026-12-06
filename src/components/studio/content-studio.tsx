@@ -50,14 +50,18 @@ function withHeadings(slides: SlideDesign[], heading: string, detail: string) {
   });
 }
 
-export function ContentStudio({ sourceNews }: { sourceNews?: NewsItem }) {
-  return <StudioEditor key={sourceNews?.id ?? "yeni"} sourceNews={sourceNews} />;
+type StudioProps = { sourceNews?: NewsItem; defaultHashtags?: string[] };
+
+export function ContentStudio({ sourceNews, defaultHashtags = [] }: StudioProps) {
+  return <StudioEditor key={sourceNews?.id ?? "yeni"} sourceNews={sourceNews} defaultHashtags={defaultHashtags} />;
 }
 
-function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
+function StudioEditor({ sourceNews, defaultHashtags = [] }: StudioProps) {
   const [title, setTitle] = useState(sourceNews?.title ?? "");
   const [caption, setCaption] = useState(sourceNews ? `${sourceNews.summary}\n\nKaynak: ${sourceNews.source}` : "");
-  const [hashtags, setHashtags] = useState<string[]>(sourceNews ? ["#teknoloji", "#rotametakariyer"] : []);
+  const [hashtags, setHashtags] = useState<string[]>(() =>
+    Array.from(new Set([...defaultHashtags, ...(sourceNews ? ["#teknoloji"] : [])])).slice(0, HASHTAG_LIMIT),
+  );
   const [postId, setPostId] = useState<string>();
   const [saving, startSaving] = useTransition();
   const [format, setFormat] = useState<PostFormat>("tekli");

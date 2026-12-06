@@ -10,13 +10,13 @@ import { NewsCard } from "./news-card";
 type Filter = NewsCategory | "tumu" | "onerilen";
 type Sort = "yeni" | "puan";
 
-function isRecommended(item: NewsItem) {
-  return !item.duplicateOf && item.ai?.relevant === true && item.ai.score >= RECOMMENDED_SCORE;
+function isRecommended(item: NewsItem, threshold: number) {
+  return !item.duplicateOf && item.ai?.relevant === true && item.ai.score >= threshold;
 }
 
-function matches(item: NewsItem, filter: Filter) {
+function matches(item: NewsItem, filter: Filter, threshold: number) {
   if (filter === "tumu") return true;
-  if (filter === "onerilen") return isRecommended(item);
+  if (filter === "onerilen") return isRecommended(item, threshold);
   return item.category === filter;
 }
 
@@ -30,9 +30,11 @@ type NewsListProps = {
   items: NewsItem[];
   canCreate: boolean;
   canDismiss: boolean;
+  /** Ayarlar'daki öneri eşiği. */
+  recommendedScore?: number;
 };
 
-export function NewsList({ items, canCreate, canDismiss }: NewsListProps) {
+export function NewsList({ items, canCreate, canDismiss, recommendedScore = RECOMMENDED_SCORE }: NewsListProps) {
   const [filter, setFilter] = useState<Filter>("tumu");
   const [sort, setSort] = useState<Sort>("yeni");
   const [showDuplicates, setShowDuplicates] = useState(false);
@@ -51,7 +53,7 @@ export function NewsList({ items, canCreate, canDismiss }: NewsListProps) {
   const isHiddenDuplicate = (item: NewsItem) => Boolean(item.duplicateOf && titles.has(item.duplicateOf));
   const hiddenCount = items.filter(isHiddenDuplicate).length;
   const pool = showDuplicates ? items : items.filter((item) => !isHiddenDuplicate(item));
-  const filtered = pool.filter((item) => matches(item, filter));
+  const filtered = pool.filter((item) => matches(item, filter, recommendedScore));
   const visible =
     sort === "puan"
       ? [...filtered].sort((a, b) => (b.ai?.score ?? 0) - (a.ai?.score ?? 0))
@@ -63,7 +65,7 @@ export function NewsList({ items, canCreate, canDismiss }: NewsListProps) {
         <div className="flex w-max gap-2 sm:w-auto sm:flex-wrap">
           {filters.map((option) => {
             if (option.id === "onerilen" && !hasScores) return null;
-            const count = pool.filter((item) => matches(item, option.id)).length;
+            const count = pool.filter((item) => matches(item, option.id, recommendedScore)).length;
             const active = filter === option.id;
             return (
               <button
@@ -140,6 +142,7 @@ export function NewsList({ items, canCreate, canDismiss }: NewsListProps) {
               item={item}
               canCreate={canCreate}
               canDismiss={canDismiss}
+              recommendedScore={recommendedScore}
               alsoReportedBy={(duplicatesOf.get(item.id) ?? []).map((duplicate) => duplicate.source)}
               duplicateOfTitle={item.duplicateOf ? titles.get(item.duplicateOf) : undefined}
             />

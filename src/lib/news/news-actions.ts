@@ -42,7 +42,8 @@ export async function fetchNewsNow(): Promise<NewsActionResult> {
     const repeats = evaluation.duplicates ? ` ${evaluation.duplicates} tanesi daha önce verilmiş bir haberin tekrarı.` : "";
     const scored = evaluation.evaluated > 0 ? ` Yapay zekâ ${evaluation.evaluated} haberi puanladı.${repeats}` : "";
     const aiProblem = evaluation.error ? ` Yapay zekâ değerlendirmesi yapılamadı: ${evaluation.error}` : "";
-    return { message: added + failed + scored + aiProblem };
+    const aiOff = evaluation.disabled ? " Yapay zekâ puanlaması Ayarlar'dan kapalı." : "";
+    return { message: added + failed + scored + aiProblem + aiOff };
   } catch {
     return { error: "Haberler çekilemedi. Tekrar dene." };
   }

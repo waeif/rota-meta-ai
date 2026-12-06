@@ -5,7 +5,8 @@ import { can } from "@/lib/auth/roles";
 import { getNewsItem } from "@/lib/news/items";
 import { CAPTION_LIMIT, parseHashtags } from "@/lib/posts/types";
 import { aiErrorMessage, AiError, generateJson, generateText } from "./provider";
-import { CLUB_VOICE, fenced } from "./prompts";
+import { getClubSettings } from "@/lib/settings/club-settings";
+import { clubVoice, fenced } from "./prompts";
 
 const HOURLY_LIMIT = 30;
 const usage = new Map<string, number[]>();
@@ -67,7 +68,7 @@ export async function generatePostDraft(input: { newsId?: string; notes?: string
       : fenced("konu", notes);
 
     const result = await generateJson({
-      system: CLUB_VOICE,
+      system: clubVoice((await getClubSettings()).aiVoice),
       prompt: `Aşağıdaki ${news ? "haberden" : "konudan"} kulübün Instagram hesabı için bir gönderi hazırla.
 
 ${material}
@@ -108,7 +109,7 @@ export async function improveCaption(input: { caption: string; title?: string })
     const title = cleanLine(input.title, 200);
 
     const text = await generateText({
-      system: CLUB_VOICE,
+      system: clubVoice((await getClubSettings()).aiVoice),
       temperature: 0.5,
       prompt: `Aşağıdaki Instagram açıklamasını kulübün üslubuna göre düzelt ve akıcılaştır.
 - Anlamı ve bilgileri koru, yeni bilgi ekleme.

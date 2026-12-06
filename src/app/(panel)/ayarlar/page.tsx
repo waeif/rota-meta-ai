@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import { hasPermission } from "@/lib/auth/session";
 import { INSTAGRAM_HANDLE } from "@/lib/mock/user";
+import { getClubSettings } from "@/lib/settings/club-settings";
+import { AiSettingsForm } from "@/components/settings/ai-settings-form";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -16,7 +19,9 @@ const notificationOptions = [
   { id: "notify-published", label: "Gönderi Instagram'da yayınlandığında", defaultChecked: false },
 ];
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  const [settings, canEdit] = await Promise.all([getClubSettings(), hasPermission("settings.manage")]);
+
   return (
     <div className="space-y-8">
       <PageHeader
@@ -26,6 +31,8 @@ export default function SettingsPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
+        <AiSettingsForm settings={settings} canEdit={canEdit} />
+
         <Card>
           <CardHeader title="Kulüp Bilgileri" />
           <div className="space-y-4">
@@ -86,7 +93,7 @@ export default function SettingsPage() {
       </div>
 
       <div className="flex flex-col items-start gap-2 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-end">
-        <p className="text-xs text-muted">Ayarlar veritabanı bağlantısı kurulduktan sonra kaydedilebilecek.</p>
+        <p className="text-xs text-muted">Kulüp bilgileri, Instagram ve bildirim ayarları yakında kaydedilebilecek.</p>
         <button type="button" disabled className={buttonStyles()}>
           Değişiklikleri Kaydet
         </button>
