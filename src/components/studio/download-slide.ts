@@ -123,7 +123,7 @@ export async function downloadSlide(slide: SlideDesign, filename: string) {
 }
 
 /** Yüklenen fotoğrafı kayda sığacak bir JPEG'e çevirir. */
-export async function readDesignImage(file: File) {
+export async function readDesignImage(file: Blob) {
   if (!file.type.startsWith("image/")) throw new Error("Yalnızca görsel yükleyebilirsin.");
   const bitmap = await createImageBitmap(file).catch(() => null);
   if (!bitmap) throw new Error("Bu görsel okunamadı. JPG veya PNG dene.");

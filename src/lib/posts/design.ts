@@ -45,6 +45,8 @@ export type DesignElement = {
   scale: number;
   focusX: number;
   focusY: number;
+  /** Stok görsellerde lisans gereği gösterilecek atıf metni; kendi yüklenen fotoğrafta boş. */
+  credit: string;
 };
 
 export type SlideDesign = {
@@ -59,6 +61,7 @@ const MAX_SLIDES = 10;
 const MAX_ELEMENTS = 12;
 const MAX_TEXT = 400;
 const MAX_SRC = 500_000;
+const MAX_CREDIT = 300;
 
 const swatchFallback = "#F7F4EF";
 
@@ -94,6 +97,7 @@ function element(input: Partial<DesignElement> & Pick<DesignElement, "id" | "kin
     scale: input.scale ?? 1,
     focusX: input.focusX ?? 50,
     focusY: input.focusY ?? 50,
+    credit: input.kind === "image" ? (input.credit ?? "") : "",
   };
 }
 
@@ -114,7 +118,14 @@ function textBlock(
   });
 }
 
-export function createSlide(template: TemplateId, size: CanvasSizeId, heading: string, detail: string, imageSrc = ""): SlideDesign {
+export function createSlide(
+  template: TemplateId,
+  size: CanvasSizeId,
+  heading: string,
+  detail: string,
+  imageSrc = "",
+  imageCredit = "",
+): SlideDesign {
   const title = clip(heading || "Başlık buraya", 180);
   const body = clip(detail, 320);
   const logo = textBlock("logo", "logo", "ROTA META KARİYER", {
@@ -146,7 +157,7 @@ export function createSlide(template: TemplateId, size: CanvasSizeId, heading: s
     ];
   } else if (template === "fotograf") {
     elements = [
-      element({ id: "foto", kind: "image", role: "baslik", x: 0, y: 0, w: 100, h: 62, src: imageSrc }),
+      element({ id: "foto", kind: "image", role: "baslik", x: 0, y: 0, w: 100, h: 62, src: imageSrc, credit: imageCredit }),
       textBlock("logo", "logo", "ROTA META KARİYER", { x: 8, y: 66, w: 84, h: 4, fontSize: 18, color: "#8B654A", font: "sans" }),
       textBlock("baslik", "baslik", title, { x: 8, y: 72, w: 84, h: 22, fontSize: 52, color: "#4B382D" }),
     ];
@@ -204,7 +215,7 @@ export function createTextElement(role: TextRole): DesignElement {
   });
 }
 
-export function createImageElement(src = ""): DesignElement {
+export function createImageElement(src = "", credit = ""): DesignElement {
   return element({
     id: crypto.randomUUID(),
     kind: "image",
@@ -214,6 +225,7 @@ export function createImageElement(src = ""): DesignElement {
     w: 88,
     h: 52,
     src,
+    credit,
   });
 }
 
@@ -251,6 +263,7 @@ function normalizeElement(value: unknown, index: number, usedIds: Set<string>): 
     scale: clamp(typeof value.scale === "number" ? value.scale : 1, 1, 3),
     focusX: clamp(typeof value.focusX === "number" ? value.focusX : 50, 0, 100),
     focusY: clamp(typeof value.focusY === "number" ? value.focusY : 50, 0, 100),
+    credit: kind === "image" && src && typeof value.credit === "string" ? clip(value.credit, MAX_CREDIT) : "",
   });
 }
 

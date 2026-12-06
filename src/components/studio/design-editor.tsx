@@ -23,6 +23,7 @@ import { buttonStyles } from "@/components/ui/button";
 import { inputStyles } from "@/components/ui/field";
 import { DesignStage } from "./design-stage";
 import { downloadSlide, readDesignImage } from "./download-slide";
+import { StockImagePicker } from "./stock-image-picker";
 
 const swatches = ["#F7F4EF", "#FFFFFF", "#EFE6DB", "#D9C7B5", "#8B654A", "#4B382D", "#1F1A17"];
 const TEMPLATE_KEY = "rota-slide-templates";
@@ -81,6 +82,8 @@ type DesignEditorProps = {
   format: PostFormat;
   onSlides: (slides: SlideDesign[]) => void;
   onIndex: (index: number) => void;
+  /** Stok görsel eklendiğinde lisans atfını iletir. */
+  onCredit?: (credit: string) => void;
 };
 
 function Pill({ active, children, onClick }: { active?: boolean; children: string; onClick: () => void }) {
@@ -160,11 +163,12 @@ function ColorChoices({ value, onChange }: { value: string; onChange: (color: st
   );
 }
 
-export function DesignEditor({ slides, index, format, onSlides, onIndex }: DesignEditorProps) {
+export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredit }: DesignEditorProps) {
   const [selectedId, setSelectedId] = useState<string | null>("baslik");
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [templateName, setTemplateName] = useState("");
+  const [stockTarget, setStockTarget] = useState<"replace" | "add" | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef(false);
   const templateRaw = useSyncExternalStore(subscribeTemplates, () => templateSnapshot, () => "[]");
@@ -213,7 +217,7 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex }: Desig
       const src = await readDesignImage(file);
       setMessage(null);
       if (replaceRef.current && selected?.kind === "image") {
-        patchElement(selected.id, { src, scale: 1 });
+        patchElement(selected.id, { src, scale: 1, credit: "" });
       } else {
         addElement(createImageElement(src));
       }
@@ -224,6 +228,20 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex }: Desig
     }
   }
 
+  function addStockImage(src: string, credit: string) {
+    if (stockTarget === "replace" && selected?.kind === "image") {
+      patchElement(selected.id, { src, scale: 1, focusX: 50, focusY: 50, credit });
+      setMessage(null);
+    } else {
+      addElement(createImageElement(src, credit));
+    }
+    setStockTarget(null);
+    if (credit) {
+      onCredit?.(credit);
+      setMessage("Görsel eklendi. Lisans gereği atıf açıklama metninin sonuna eklendi; silme.");
+    }
+  }
+
   function onDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     const file = event.dataTransfer.files[0];
@@ -231,10 +249,11 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex }: Desig
   }
 
   function applyTemplate(template: TemplateId) {
-    const image = slide.elements.find((item) => item.kind === "image" && item.src)?.src ?? "";
+    const imageElement = slide.elements.find((item) => item.kind === "image" && item.src);
+    const image = imageElement?.src ?? "";
     const heading = slide.elements.find((item) => item.role === "baslik")?.text || "Başlık buraya";
     const detail = slide.elements.find((item) => item.role === "aciklama")?.text || "";
-    updateSlide(createSlide(template, slide.size, heading, detail, image));
+    updateSlide(createSlide(template, slide.size, heading, detail, image, imageElement?.credit ?? ""));
     setSelectedId(template === "fotograf" ? "foto" : "baslik");
   }
 
@@ -514,6 +533,14 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex }: Desig
               >
                 {selected.src ? "Fotoğrafı değiştir" : "Fotoğraf yükle"}
               </button>
+              <button
+                type="button"
+                onClick={() => setStockTarget("replace")}
+                className={buttonStyles({ variant: "secondary", size: "sm" })}
+              >
+                Stok görsel
+              </button>
+              {selected.credit && <p className="text-[11px] leading-relaxed text-muted">{selected.credit}</p>}
             </div>
           )}
 
@@ -553,10 +580,19 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex }: Desig
               >
                 Fotoğraf
               </button>
+              <button
+                type="button"
+                onClick={() => setStockTarget("add")}
+                className={buttonStyles({ variant: "secondary", size: "sm" })}
+              >
+                Stok görsel
+              </button>
             </div>
           </div>
         </div>
       </div>
+
+      {stockTarget && <StockImagePicker onPick={addStockImage} onClose={() => setStockTarget(null)} />}
 
       {message && (
         <p role="status" className="rounded-lg border border-line bg-subtle px-3 py-2 text-sm text-ink">

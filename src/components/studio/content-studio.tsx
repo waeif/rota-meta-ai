@@ -102,6 +102,14 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
     });
   }
 
+  function addCredit(credit: string) {
+    setCaption((current) => {
+      if (current.includes(credit)) return current;
+      const base = current.trimEnd();
+      return base ? `${base}\n\n${credit}` : credit;
+    });
+  }
+
   function improveWithAi() {
     setNotice({
       tone: "info",
@@ -168,6 +176,7 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
           format={format}
           onSlides={setSlides}
           onIndex={setSlideIndex}
+          onCredit={addCredit}
         />
 
         <Field label="Gönderi başlığı" htmlFor="title" hint="Instagram'da görünmez; ekip içi takip ve onay süreci için kullanılır.">
