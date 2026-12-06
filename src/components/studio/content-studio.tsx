@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { cn } from "@/lib/cn";
 import type { NewsItem } from "@/lib/news/types";
+import { generatePostDraft, improveCaption, type AiDraft } from "@/lib/ai/actions";
 import { savePost } from "@/lib/posts/actions";
-import { createSlide, type SlideDesign } from "@/lib/posts/design";
+import { createSlide, describeSlide, type SlideDesign } from "@/lib/posts/design";
 import { CAPTION_LIMIT, HASHTAG_LIMIT, postFormatLabels, type PostFormat } from "@/lib/posts/types";
 import { buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -22,7 +23,32 @@ const formatOptions: { id: PostFormat; icon: IconName; description: string }[] =
   { id: "carousel", icon: "layers", description: `2–${CAROUSEL_LIMIT} slayt, kaydırmalı` },
 ];
 
-type Notice = { tone: "success" | "info"; text: string; link?: boolean };
+type Notice = { tone: "success" | "info"; text: string; link?: boolean; undo?: boolean };
+
+type Snapshot = { title: string; caption: string; hashtags: string[]; slides: SlideDesign[] };
+
+/** Açıklamadaki "Görsel:" atıf satırlarını korumak için ayırır. */
+function creditLines(caption: string) {
+  return caption.split("\n").filter((line) => line.trim().startsWith("Görsel:"));
+}
+
+function withHeadings(slides: SlideDesign[], heading: string, detail: string) {
+  return slides.map((slide, position) => {
+    if (position !== 0) return slide;
+    const detailId =
+      slide.elements.find((item) => item.kind === "text" && item.role === "aciklama")?.id ??
+      slide.elements.find((item) => item.kind === "text" && item.role === "alt-baslik")?.id;
+    return describeSlide({
+      ...slide,
+      elements: slide.elements.map((item) => {
+        if (item.kind !== "text") return item;
+        if (item.role === "baslik" && heading) return { ...item, text: heading };
+        if (item.id === detailId && detail) return { ...item, text: detail };
+        return item;
+      }),
+    });
+  });
+}
 
 export function ContentStudio({ sourceNews }: { sourceNews?: NewsItem }) {
   return <StudioEditor key={sourceNews?.id ?? "yeni"} sourceNews={sourceNews} />;
@@ -41,6 +67,8 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
   const [slideIndex, setSlideIndex] = useState(0);
   const [errors, setErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [aiBusy, startAi] = useTransition();
+  const [undo, setUndo] = useState<Snapshot | null>(null);
 
   function changeFormat(next: PostFormat) {
     setFormat(next);
@@ -110,11 +138,63 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
     });
   }
 
-  function improveWithAi() {
-    setNotice({
-      tone: "info",
-      text: "AI ile metin geliştirme, Claude API entegrasyonu tamamlandığında kullanılabilecek.",
+  function remember() {
+    setUndo({ title, caption, hashtags, slides });
+  }
+
+  function applyDraft(draft: AiDraft) {
+    const credits = creditLines(caption).filter((line) => !draft.caption.includes(line));
+    const sourceLine = sourceNews ? `Kaynak: ${sourceNews.source}` : "";
+    const parts = [draft.caption, sourceLine, ...credits].filter(Boolean);
+    setTitle(draft.title || title);
+    setCaption(parts.join("\n\n").slice(0, CAPTION_LIMIT));
+    setHashtags((current) => Array.from(new Set([...current, ...draft.hashtags])).slice(0, HASHTAG_LIMIT));
+    setSlides((current) => withHeadings(current, draft.slideHeading, draft.slideDetail));
+  }
+
+  function prepareWithAi() {
+    setErrors([]);
+    startAi(async () => {
+      const notes = [title, sourceNews ? "" : caption].filter(Boolean).join("\n");
+      const result = await generatePostDraft({ newsId: sourceNews?.id, notes });
+      if (result.error || !result.draft) {
+        setNotice(null);
+        setErrors([result.error ?? "Yapay zekâ taslak hazırlayamadı."]);
+        return;
+      }
+      remember();
+      applyDraft(result.draft);
+      setNotice({
+        tone: "info",
+        text: "Yapay zekâ bir taslak hazırladı. Bilgileri kontrol et; hiçbir içerik onaysız yayınlanmaz.",
+        undo: true,
+      });
     });
+  }
+
+  function improveWithAi() {
+    setErrors([]);
+    startAi(async () => {
+      const result = await improveCaption({ caption, title });
+      if (result.error || !result.caption) {
+        setNotice(null);
+        setErrors([result.error ?? "Açıklama geliştirilemedi."]);
+        return;
+      }
+      remember();
+      setCaption(result.caption);
+      setNotice({ tone: "info", text: "Açıklama yapay zekâ ile düzenlendi. Kontrol edip gerekirse değiştir.", undo: true });
+    });
+  }
+
+  function restore() {
+    if (!undo) return;
+    setTitle(undo.title);
+    setCaption(undo.caption);
+    setHashtags(undo.hashtags);
+    setSlides(undo.slides);
+    setUndo(null);
+    setNotice({ tone: "info", text: "Yapay zekâdan önceki hâline döndü." });
   }
 
   const previewSlides = format === "carousel" ? slides : slides.slice(0, 1);
@@ -179,7 +259,22 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
           onCredit={addCredit}
         />
 
-        <Field label="Gönderi başlığı" htmlFor="title" hint="Instagram'da görünmez; ekip içi takip ve onay süreci için kullanılır.">
+        <Field
+          label="Gönderi başlığı"
+          htmlFor="title"
+          hint="Instagram'da görünmez; ekip içi takip ve onay süreci için kullanılır."
+          aside={
+            <button
+              type="button"
+              onClick={prepareWithAi}
+              disabled={aiBusy}
+              className={buttonStyles({ variant: "ghost", size: "sm" })}
+            >
+              <Icon name="sparkles" className="size-3.5 text-accent" />
+              {aiBusy ? "Hazırlanıyor…" : sourceNews ? "AI ile haberden hazırla" : "AI ile hazırla"}
+            </button>
+          }
+        >
           <input
             id="title"
             value={title}
@@ -193,9 +288,14 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
           label="Açıklama metni"
           htmlFor="caption"
           aside={
-            <button type="button" onClick={improveWithAi} className={buttonStyles({ variant: "ghost", size: "sm" })}>
+            <button
+              type="button"
+              onClick={improveWithAi}
+              disabled={aiBusy}
+              className={buttonStyles({ variant: "ghost", size: "sm" })}
+            >
               <Icon name="sparkles" className="size-3.5 text-accent" />
-              AI ile metni geliştir
+              {aiBusy ? "Çalışıyor…" : "AI ile metni geliştir"}
             </button>
           }
           hint={
@@ -237,6 +337,14 @@ function StudioEditor({ sourceNews }: { sourceNews?: NewsItem }) {
             )}
           >
             {notice.text}
+            {notice.undo && undo && (
+              <>
+                {" "}
+                <button type="button" onClick={restore} className="font-medium underline underline-offset-2">
+                  Geri al
+                </button>
+              </>
+            )}
             {notice.link && (
               <>
                 {" "}

@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { hasPermission, requireMember } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { evaluatePendingNews } from "./evaluate";
 import { ingestNews } from "./ingest";
 
 const NO_PERMISSION = "Bu işlem için Ana Admin yetkisi gerekir.";
@@ -32,12 +33,15 @@ export async function fetchNewsNow(): Promise<NewsActionResult> {
 
   try {
     const result = await ingestNews();
+    const evaluation = await evaluatePendingNews();
     refresh();
     if (result.sources === 0) return { message: "Aktif haber kaynağı yok." };
 
     const added = result.added > 0 ? `${result.added} yeni haber eklendi.` : "Yeni haber yok.";
     const failed = result.failed > 0 ? ` ${result.failed} kaynak okunamadı; ayrıntılar Haber Kaynakları sayfasında.` : "";
-    return { message: added + failed };
+    const scored = evaluation.evaluated > 0 ? ` Yapay zekâ ${evaluation.evaluated} haberi puanladı.` : "";
+    const aiProblem = evaluation.error ? ` Yapay zekâ değerlendirmesi yapılamadı: ${evaluation.error}` : "";
+    return { message: added + failed + scored + aiProblem };
   } catch {
     return { error: "Haberler çekilemedi. Tekrar dene." };
   }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { after } from "next/server";
 import { hasPermission } from "@/lib/auth/session";
-import { ingestNewsIfStale } from "@/lib/news/ingest";
+import { refreshNewsInBackground } from "@/lib/news/ingest";
 import { listNews } from "@/lib/news/items";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -18,7 +18,7 @@ export default async function NewsPage() {
     hasPermission("news.manage"),
   ]);
   const { items, error } = await listNews();
-  after(ingestNewsIfStale);
+  after(refreshNewsInBackground);
 
   return (
     <div className="space-y-8">

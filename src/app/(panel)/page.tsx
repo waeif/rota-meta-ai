@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { after } from "next/server";
-import { ingestNewsIfStale } from "@/lib/news/ingest";
+import { refreshNewsInBackground } from "@/lib/news/ingest";
 import { countRecentNews, listNews } from "@/lib/news/items";
 import { countPostsByStatus, listPosts } from "@/lib/posts/queries";
 import { getMember } from "@/lib/auth/session";
@@ -29,7 +29,7 @@ export default async function DashboardPage() {
     listPosts({ limit: 6 }),
     listPosts({ statuses: ["planlandi"], orderBy: "publish_at", ascending: true, limit: 5 }),
   ]);
-  after(ingestNewsIfStale);
+  after(refreshNewsInBackground);
 
   const totalPosts = Object.values(counts).reduce((sum, count) => sum + count, 0);
   const stats: Stat[] = [

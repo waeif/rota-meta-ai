@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { evaluateNewsIfPending } from "./evaluate";
 import { feedErrorMessage, resolveFeed } from "./feed";
 
 /** Bir kaynak en son bu süreden önce çekildiyse otomatik olarak yeniden çekilir. */
@@ -97,4 +98,10 @@ export async function ingestNewsIfStale() {
     running = null;
   });
   await running.catch(() => undefined);
+}
+
+/** Sayfa yanıtından sonra çalışır: gerekirse haberleri çeker, sonra puanlanmamışları yapay zekâya değerlendirtir. */
+export async function refreshNewsInBackground() {
+  await ingestNewsIfStale().catch(() => undefined);
+  await evaluateNewsIfPending().catch(() => undefined);
 }

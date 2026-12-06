@@ -1,9 +1,14 @@
 import { createClient } from "@/lib/supabase/server";
+import { isAiTopic } from "./ai-topics";
 import { isNewsCategory } from "./categories";
 import type { NewsItem } from "./types";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const COLUMNS = "id, title, summary, category, source_name, link, published_at, fetched_at";
+const BASE_COLUMNS = "id, title, summary, category, source_name, link, published_at, fetched_at";
+const AI_COLUMNS = "ai_score, ai_relevant, ai_topic, ai_reason";
+const COLUMNS = `${BASE_COLUMNS}, ${AI_COLUMNS}`;
+/** Postgres "sütun yok" hatası: veritabanı güncellemesi henüz çalıştırılmadıysa eski sütunlarla devam edilir. */
+const UNDEFINED_COLUMN = "42703";
 
 type NewsItemRow = {
   id: string;
@@ -14,6 +19,10 @@ type NewsItemRow = {
   link: string;
   published_at: string | null;
   fetched_at: string;
+  ai_score?: number | null;
+  ai_relevant?: boolean | null;
+  ai_topic?: string | null;
+  ai_reason?: string | null;
 };
 
 function toNewsItem(row: NewsItemRow): NewsItem {
@@ -25,21 +34,33 @@ function toNewsItem(row: NewsItemRow): NewsItem {
     source: row.source_name,
     sourceUrl: row.link,
     publishedAt: row.published_at ?? row.fetched_at,
+    ai:
+      typeof row.ai_score === "number"
+        ? {
+            score: row.ai_score,
+            relevant: row.ai_relevant === true,
+            topic: isAiTopic(row.ai_topic) ? row.ai_topic : "diger",
+            reason: row.ai_reason ?? "",
+          }
+        : null,
   };
 }
 
 /** Haber merkezindeki (silinmemiş) haberleri en yeniden eskiye listeler. */
 export async function listNews(limit = 150): Promise<{ items: NewsItem[]; error: boolean }> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("news_items")
-    .select(COLUMNS)
-    .is("dismissed_at", null)
-    .order("published_at", { ascending: false, nullsFirst: false })
-    .order("fetched_at", { ascending: false })
-    .limit(limit)
-    .returns<NewsItemRow[]>();
+  const query = (columns: string) =>
+    supabase
+      .from("news_items")
+      .select(columns)
+      .is("dismissed_at", null)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .order("fetched_at", { ascending: false })
+      .limit(limit)
+      .returns<NewsItemRow[]>();
 
+  let { data, error } = await query(COLUMNS);
+  if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await query(BASE_COLUMNS));
   if (error || !data) return { items: [], error: true };
   return { items: data.map(toNewsItem), error: false };
 }
@@ -59,11 +80,9 @@ export async function getNewsItem(id: string): Promise<NewsItem | null> {
   if (!UUID_PATTERN.test(id)) return null;
 
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("news_items")
-    .select(COLUMNS)
-    .eq("id", id)
-    .is("dismissed_at", null)
-    .maybeSingle<NewsItemRow>();
+  const query = (columns: string) =>
+    supabase.from("news_items").select(columns).eq("id", id).is("dismissed_at", null).maybeSingle<NewsItemRow>();
+  const first = await query(COLUMNS);
+  const { data } = first.error?.code === UNDEFINED_COLUMN ? await query(BASE_COLUMNS) : first;
   return data ? toNewsItem(data) : null;
 }

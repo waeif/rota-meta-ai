@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { formatDate } from "@/lib/format";
+import { aiTopicLabels, RECOMMENDED_SCORE } from "@/lib/news/ai-topics";
 import { newsCategoryLabels } from "@/lib/news/categories";
 import type { NewsItem } from "@/lib/news/types";
+import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
+import type { Tone } from "@/components/ui/tone";
 import { Icon } from "@/components/ui/icon";
 import { DismissNewsButton } from "./dismiss-news-button";
 
@@ -12,7 +15,14 @@ type NewsCardProps = {
   canDismiss: boolean;
 };
 
+function scoreTone(score: number, relevant: boolean): Tone {
+  if (relevant && score >= RECOMMENDED_SCORE) return "success";
+  if (score >= 5) return "warning";
+  return "neutral";
+}
+
 export function NewsCard({ item, canCreate, canDismiss }: NewsCardProps) {
+  const ai = item.ai ?? null;
   return (
     <article className="flex flex-col rounded-xl border border-line bg-surface p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3 text-[11px]">
@@ -26,6 +36,20 @@ export function NewsCard({ item, canCreate, canDismiss }: NewsCardProps) {
 
       <h2 className="mt-3 font-display text-xl font-medium leading-snug text-ink">{item.title}</h2>
       <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">{item.summary}</p>
+
+      {ai && (
+        <div className="mt-4 rounded-lg border border-line bg-subtle/60 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone={scoreTone(ai.score, ai.relevant)}>
+              <Icon name="sparkles" className="size-3" />
+              AI puanı {ai.score}/10
+            </Badge>
+            <Badge>{aiTopicLabels[ai.topic]}</Badge>
+            {ai.relevant && ai.score >= RECOMMENDED_SCORE && <Badge tone="accent">Önerilen</Badge>}
+          </div>
+          {ai.reason && <p className="mt-1.5 text-xs leading-relaxed text-muted">{ai.reason}</p>}
+        </div>
+      )}
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <a
