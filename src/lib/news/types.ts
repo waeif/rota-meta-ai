@@ -16,6 +16,8 @@ export type NewsItem = {
   source: string;
   sourceUrl: string;
   publishedAt: string;
+  /** Aynı olayı daha önce veren haberin kimliği; tekrar değilse boş. */
+  duplicateOf?: string | null;
   /** Yapay zekâ henüz değerlendirmediyse `null`. */
   ai?: NewsAiEvaluation | null;
 };

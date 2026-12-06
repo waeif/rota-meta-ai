@@ -6,7 +6,8 @@ import type { NewsItem } from "./types";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BASE_COLUMNS = "id, title, summary, category, source_name, link, published_at, fetched_at";
 const AI_COLUMNS = "ai_score, ai_relevant, ai_topic, ai_reason";
-const COLUMNS = `${BASE_COLUMNS}, ${AI_COLUMNS}`;
+/** Yeniden eskiye: veritabanı güncellemeleri sırayla çalıştırılmadıysa bir öncekine düşülür. */
+const COLUMN_SETS = [`${BASE_COLUMNS}, ${AI_COLUMNS}, duplicate_of`, `${BASE_COLUMNS}, ${AI_COLUMNS}`, BASE_COLUMNS];
 /** Postgres "sütun yok" hatası: veritabanı güncellemesi henüz çalıştırılmadıysa eski sütunlarla devam edilir. */
 const UNDEFINED_COLUMN = "42703";
 
@@ -23,6 +24,7 @@ type NewsItemRow = {
   ai_relevant?: boolean | null;
   ai_topic?: string | null;
   ai_reason?: string | null;
+  duplicate_of?: string | null;
 };
 
 function toNewsItem(row: NewsItemRow): NewsItem {
@@ -34,6 +36,7 @@ function toNewsItem(row: NewsItemRow): NewsItem {
     source: row.source_name,
     sourceUrl: row.link,
     publishedAt: row.published_at ?? row.fetched_at,
+    duplicateOf: row.duplicate_of ?? null,
     ai:
       typeof row.ai_score === "number"
         ? {
@@ -59,8 +62,12 @@ export async function listNews(limit = 150): Promise<{ items: NewsItem[]; error:
       .limit(limit)
       .returns<NewsItemRow[]>();
 
-  let { data, error } = await query(COLUMNS);
-  if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await query(BASE_COLUMNS));
+  let result = await query(COLUMN_SETS[0]);
+  for (const columns of COLUMN_SETS.slice(1)) {
+    if (result.error?.code !== UNDEFINED_COLUMN) break;
+    result = await query(columns);
+  }
+  const { data, error } = result;
   if (error || !data) return { items: [], error: true };
   return { items: data.map(toNewsItem), error: false };
 }
@@ -82,7 +89,10 @@ export async function getNewsItem(id: string): Promise<NewsItem | null> {
   const supabase = await createClient();
   const query = (columns: string) =>
     supabase.from("news_items").select(columns).eq("id", id).is("dismissed_at", null).maybeSingle<NewsItemRow>();
-  const first = await query(COLUMNS);
-  const { data } = first.error?.code === UNDEFINED_COLUMN ? await query(BASE_COLUMNS) : first;
-  return data ? toNewsItem(data) : null;
+  let result = await query(COLUMN_SETS[0]);
+  for (const columns of COLUMN_SETS.slice(1)) {
+    if (result.error?.code !== UNDEFINED_COLUMN) break;
+    result = await query(columns);
+  }
+  return result.data ? toNewsItem(result.data) : null;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { RECOMMENDED_SCORE } from "@/lib/news/ai-topics";
 import { newsCategoryLabels, type NewsCategory } from "@/lib/news/categories";
@@ -11,7 +11,7 @@ type Filter = NewsCategory | "tumu" | "onerilen";
 type Sort = "yeni" | "puan";
 
 function isRecommended(item: NewsItem) {
-  return item.ai?.relevant === true && item.ai.score >= RECOMMENDED_SCORE;
+  return !item.duplicateOf && item.ai?.relevant === true && item.ai.score >= RECOMMENDED_SCORE;
 }
 
 function matches(item: NewsItem, filter: Filter) {
@@ -35,8 +35,23 @@ type NewsListProps = {
 export function NewsList({ items, canCreate, canDismiss }: NewsListProps) {
   const [filter, setFilter] = useState<Filter>("tumu");
   const [sort, setSort] = useState<Sort>("yeni");
+  const [showDuplicates, setShowDuplicates] = useState(false);
   const hasScores = items.some((item) => item.ai);
-  const filtered = items.filter((item) => matches(item, filter));
+
+  // Asıl haber → aynı olayı veren diğer kaynaklar. Asıl haber listede yoksa tekrar gizlenmez.
+  const { duplicatesOf, titles } = useMemo(() => {
+    const byId = new Map(items.map((item) => [item.id, item]));
+    const groups = new Map<string, NewsItem[]>();
+    for (const item of items) {
+      if (!item.duplicateOf || !byId.has(item.duplicateOf)) continue;
+      groups.set(item.duplicateOf, [...(groups.get(item.duplicateOf) ?? []), item]);
+    }
+    return { duplicatesOf: groups, titles: new Map(items.map((item) => [item.id, item.title])) };
+  }, [items]);
+  const isHiddenDuplicate = (item: NewsItem) => Boolean(item.duplicateOf && titles.has(item.duplicateOf));
+  const hiddenCount = items.filter(isHiddenDuplicate).length;
+  const pool = showDuplicates ? items : items.filter((item) => !isHiddenDuplicate(item));
+  const filtered = pool.filter((item) => matches(item, filter));
   const visible =
     sort === "puan"
       ? [...filtered].sort((a, b) => (b.ai?.score ?? 0) - (a.ai?.score ?? 0))
@@ -48,7 +63,7 @@ export function NewsList({ items, canCreate, canDismiss }: NewsListProps) {
         <div className="flex w-max gap-2 sm:w-auto sm:flex-wrap">
           {filters.map((option) => {
             if (option.id === "onerilen" && !hasScores) return null;
-            const count = items.filter((item) => matches(item, option.id)).length;
+            const count = pool.filter((item) => matches(item, option.id)).length;
             const active = filter === option.id;
             return (
               <button
@@ -71,8 +86,8 @@ export function NewsList({ items, canCreate, canDismiss }: NewsListProps) {
         </div>
       </div>
 
-      {hasScores && (
-        <div className="flex items-center gap-2 text-xs text-muted">
+      {(hasScores || hiddenCount > 0) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <span>Sırala:</span>
           {(
             [
@@ -93,6 +108,19 @@ export function NewsList({ items, canCreate, canDismiss }: NewsListProps) {
               {option.label}
             </button>
           ))}
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowDuplicates((value) => !value)}
+              aria-pressed={showDuplicates}
+              className={cn(
+                "ml-auto rounded-md px-2 py-1 font-medium",
+                showDuplicates ? "bg-subtle text-ink" : "hover:bg-subtle hover:text-ink",
+              )}
+            >
+              {showDuplicates ? "Tekrarları gizle" : `Tekrarları göster (${hiddenCount})`}
+            </button>
+          )}
         </div>
       )}
 
@@ -107,7 +135,14 @@ export function NewsList({ items, canCreate, canDismiss }: NewsListProps) {
       ) : (
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {visible.map((item) => (
-            <NewsCard key={item.id} item={item} canCreate={canCreate} canDismiss={canDismiss} />
+            <NewsCard
+              key={item.id}
+              item={item}
+              canCreate={canCreate}
+              canDismiss={canDismiss}
+              alsoReportedBy={(duplicatesOf.get(item.id) ?? []).map((duplicate) => duplicate.source)}
+              duplicateOfTitle={item.duplicateOf ? titles.get(item.duplicateOf) : undefined}
+            />
           ))}
         </div>
       )}

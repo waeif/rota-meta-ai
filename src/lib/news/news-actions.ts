@@ -39,7 +39,8 @@ export async function fetchNewsNow(): Promise<NewsActionResult> {
 
     const added = result.added > 0 ? `${result.added} yeni haber eklendi.` : "Yeni haber yok.";
     const failed = result.failed > 0 ? ` ${result.failed} kaynak okunamadı; ayrıntılar Haber Kaynakları sayfasında.` : "";
-    const scored = evaluation.evaluated > 0 ? ` Yapay zekâ ${evaluation.evaluated} haberi puanladı.` : "";
+    const repeats = evaluation.duplicates ? ` ${evaluation.duplicates} tanesi daha önce verilmiş bir haberin tekrarı.` : "";
+    const scored = evaluation.evaluated > 0 ? ` Yapay zekâ ${evaluation.evaluated} haberi puanladı.${repeats}` : "";
     const aiProblem = evaluation.error ? ` Yapay zekâ değerlendirmesi yapılamadı: ${evaluation.error}` : "";
     return { message: added + failed + scored + aiProblem };
   } catch {
