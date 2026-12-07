@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import {
   asBackground,
@@ -21,7 +21,7 @@ import {
 } from "@/lib/posts/design";
 import type { PostFormat } from "@/lib/posts/types";
 import { buttonStyles } from "@/components/ui/button";
-import { inputStyles } from "@/components/ui/field";
+import { compactSelectStyles, inputStyles } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { DesignStage } from "./design-stage";
 import { downloadSlide, readDesignImage } from "./download-slide";
@@ -91,6 +91,7 @@ type DesignEditorProps = {
   format: PostFormat;
   onSlides: (slides: SlideDesign[]) => void;
   onIndex: (index: number) => void;
+  onFormat: (format: PostFormat) => void;
   /** Stok görsel eklendiğinde lisans atfını iletir. */
   onCredit?: (credit: string) => void;
 };
@@ -147,6 +148,80 @@ function Slider({
   );
 }
 
+/** Dışına tıklayınca ya da Esc ile kapanan küçük açılır panel. */
+function Popover({
+  label,
+  children,
+  align = "start",
+}: {
+  label: string;
+  children: ReactNode;
+  align?: "start" | "end";
+}) {
+  const ref = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const close = (event: Event) => {
+      const details = ref.current;
+      if (!details?.open) return;
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !details.contains(event.target as Node)) {
+        details.open = false;
+      }
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, []);
+
+  return (
+    <details ref={ref} className="relative">
+      <summary
+        className={buttonStyles({
+          variant: "secondary",
+          size: "sm",
+          className: "cursor-pointer list-none [&::-webkit-details-marker]:hidden",
+        })}
+      >
+        {label}
+        <Icon name="chevron-down" className="size-3.5 text-muted" />
+      </summary>
+      <div
+        className={cn(
+          "absolute z-30 mt-1 w-60 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-line bg-surface shadow-[0_8px_24px_rgba(75,56,45,0.12)]",
+          align === "end" ? "right-0" : "left-0",
+        )}
+        onClick={(event) => {
+          // Menü öğesine tıklanınca paneli kapat (form alanlarına tıklamada açık kalsın).
+          if ((event.target as HTMLElement).closest("[data-menu-item]")) ref.current?.removeAttribute("open");
+        }}
+      >
+        {children}
+      </div>
+    </details>
+  );
+}
+
+function MenuItems({ items }: { items: { label: string; onSelect: () => void }[] }) {
+  return (
+    <div className="py-1">
+      {items.map((item) => (
+        <button
+          key={item.label}
+          type="button"
+          data-menu-item
+          onClick={item.onSelect}
+          className="block w-full px-3 py-2 text-left text-xs text-ink hover:bg-subtle"
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ColorChoices({ value, onChange }: { value: string; onChange: (color: string) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -172,7 +247,7 @@ function ColorChoices({ value, onChange }: { value: string; onChange: (color: st
   );
 }
 
-export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredit }: DesignEditorProps) {
+export function DesignEditor({ slides, index, format, onSlides, onIndex, onFormat, onCredit }: DesignEditorProps) {
   const [selectedId, setSelectedId] = useState<string | null>("baslik");
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -180,6 +255,7 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
   const [stockTarget, setStockTarget] = useState<"replace" | "add" | null>(null);
   const [poolTarget, setPoolTarget] = useState<"replace" | "add" | "background" | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
   const replaceRef = useRef(false);
   const templateRaw = useSyncExternalStore(
     subscribeTemplates,
@@ -187,6 +263,11 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
     () => "[]",
   );
   const savedTemplates = useMemo(() => parseTemplates(templateRaw), [templateRaw]);
+
+  // Görsel paneli açılınca ekranın altında kalmasın.
+  useEffect(() => {
+    if (stockTarget || poolTarget) pickerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [stockTarget, poolTarget]);
 
   const currentIndex = Math.min(index, slides.length - 1);
   const slide = slides[currentIndex];
@@ -303,6 +384,17 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
     setMessage("Görsel tüm slayta yayıldı ve en arkaya alındı.");
   }
 
+  function openPicker(kind: "pool" | "stock", target: "replace" | "add" | "background") {
+    setMessage(null);
+    if (kind === "pool") {
+      setStockTarget(null);
+      setPoolTarget(target);
+    } else {
+      setPoolTarget(null);
+      setStockTarget(target === "background" ? "add" : target);
+    }
+  }
+
   function onDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     const file = event.dataTransfer.files[0];
@@ -380,48 +472,126 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
     }
   }
 
+  const isBackground = (element: DesignElement) =>
+    element.kind === "image" && element.x === 0 && element.y === 0 && element.w === 100 && element.h === 100;
+
+  const imageSources = (target: "replace" | "add") => [
+    {
+      label: "Bilgisayardan yükle",
+      onSelect: () => {
+        replaceRef.current = target === "replace";
+        fileRef.current?.click();
+      },
+    },
+    { label: "Kulüp görselleri", onSelect: () => openPicker("pool", target) },
+    { label: "Stok görsel (Openverse)", onSelect: () => openPicker("stock", target) },
+  ];
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {(Object.keys(canvasSizes) as CanvasSizeId[]).map((size) => (
-          <Pill key={size} active={slide.size === size} onClick={() => setSize(size)}>
-            {`${canvasSizes[size].label} ${canvasSizes[size].detail}`}
-          </Pill>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {designTemplates.map((template) => (
-          <Pill key={template.id} onClick={() => applyTemplate(template.id)}>
-            {template.label}
-          </Pill>
-        ))}
-        {savedTemplates.map((template) => (
-          <span key={template.id} className="inline-flex items-center gap-1">
-            <Pill onClick={() => applyStored(template)}>{template.name}</Pill>
+      {/* Araç çubuğu: gönderi türü, boyut, şablon */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-background p-2">
+        <div
+          role="radiogroup"
+          aria-label="Gönderi türü"
+          className="inline-flex rounded-lg border border-line bg-surface p-0.5"
+        >
+          {(["tekli", "carousel"] as const).map((option) => (
             <button
+              key={option}
               type="button"
-              onClick={() => removeTemplate(template.id)}
-              aria-label={`${template.name} şablonunu sil`}
-              className="grid size-6 place-items-center rounded-full text-muted hover:bg-subtle hover:text-ink"
+              role="radio"
+              aria-checked={format === option}
+              onClick={() => onFormat(option)}
+              className={cn(
+                "h-7 rounded-md px-3 text-xs font-medium",
+                format === option ? "bg-accent text-white" : "text-ink hover:bg-subtle",
+              )}
             >
-              ×
+              {option === "tekli" ? "Tekli" : "Carousel"}
             </button>
-          </span>
-        ))}
-      </div>
+          ))}
+        </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          value={templateName}
-          onChange={(event) => setTemplateName(event.target.value)}
-          placeholder="Şablon adı"
-          aria-label="Şablon adı"
-          className={cn(inputStyles, "h-8 w-40 text-xs")}
-        />
-        <button type="button" onClick={saveTemplate} className={buttonStyles({ variant: "secondary", size: "sm" })}>
-          Şablon kaydet
-        </button>
+        <select
+          aria-label="Slayt boyutu"
+          value={slide.size}
+          onChange={(event) => setSize(event.target.value as CanvasSizeId)}
+          className={compactSelectStyles}
+        >
+          {(Object.keys(canvasSizes) as CanvasSizeId[]).map((size) => (
+            <option key={size} value={size}>
+              {`${canvasSizes[size].label} · ${canvasSizes[size].detail}`}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Şablon uygula"
+          value=""
+          onChange={(event) => {
+            const value = event.target.value;
+            const stored = savedTemplates.find((item) => item.id === value);
+            if (stored) applyStored(stored);
+            else if (designTemplates.some((item) => item.id === value)) applyTemplate(value as TemplateId);
+          }}
+          className={compactSelectStyles}
+        >
+          <option value="">Şablon uygula…</option>
+          <optgroup label="Hazır şablonlar">
+            {designTemplates.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.label}
+              </option>
+            ))}
+          </optgroup>
+          {savedTemplates.length > 0 && (
+            <optgroup label="Kaydettiklerim">
+              {savedTemplates.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+
+        <Popover label="Şablonlarım">
+          <div className="space-y-2 p-3">
+            <p className="text-xs text-muted">
+              Bu slaytı şablon olarak kaydet. Şablonlar yalnızca bu tarayıcıda durur.
+            </p>
+            <div className="flex gap-2">
+              <input
+                value={templateName}
+                onChange={(event) => setTemplateName(event.target.value)}
+                placeholder="Şablon adı"
+                aria-label="Şablon adı"
+                maxLength={40}
+                className={cn(inputStyles, "h-8 text-xs")}
+              />
+              <button type="button" onClick={saveTemplate} className={buttonStyles({ size: "sm" })}>
+                Kaydet
+              </button>
+            </div>
+            {savedTemplates.length > 0 && (
+              <ul className="divide-y divide-line border-t border-line pt-1">
+                {savedTemplates.map((template) => (
+                  <li key={template.id} className="flex items-center justify-between gap-2 py-1.5 text-xs text-ink">
+                    <span className="truncate">{template.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeTemplate(template.id)}
+                      className="shrink-0 text-muted hover:text-[#a2452f]"
+                    >
+                      Sil
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Popover>
       </div>
 
       {format === "carousel" && (
@@ -446,9 +616,9 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
               setSelectedId("baslik");
             }}
             disabled={slides.length >= 10}
-            className={buttonStyles({ variant: "secondary", size: "sm" })}
+            className={buttonStyles({ variant: "ghost", size: "sm" })}
           >
-            Slayt ekle
+            + Slayt
           </button>
           {slides.length > 2 && (
             <button
@@ -460,13 +630,13 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
               }}
               className={buttonStyles({ variant: "ghost", size: "sm" })}
             >
-              Slaytı sil
+              Bu slaytı sil
             </button>
           )}
         </div>
       )}
 
-      <div className="flex flex-col-reverse gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_250px] lg:items-start">
         <div onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
           <DesignStage
             slide={slide}
@@ -475,32 +645,48 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
             onSelect={setSelectedId}
             onChangeElement={(id, patch) => patchElement(id, patch)}
           />
-          <p className="mt-2 text-xs text-muted">
-            Öğeyi sürükleyerek taşı, köşesinden boyutlandır. Rengi, yazı boyutunu ve fotoğraf ölçeğini panelden ayarla.
-          </p>
-          <button
-            type="button"
-            onClick={() => void exportPng()}
-            disabled={exporting}
-            className={buttonStyles({
-              variant: "secondary",
-              size: "sm",
-              className: "mt-3",
-            })}
-          >
-            {exporting ? "Hazırlanıyor…" : "Slaytı PNG indir"}
-          </button>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted">Öğeyi sürükleyerek taşı, köşesinden boyutlandır.</p>
+            <button
+              type="button"
+              onClick={() => void exportPng()}
+              disabled={exporting}
+              className={buttonStyles({ variant: "ghost", size: "sm" })}
+            >
+              <Icon name="upload" className="size-3.5 rotate-180" />
+              {exporting ? "Hazırlanıyor…" : "PNG indir"}
+            </button>
+          </div>
         </div>
 
         <div className="space-y-4 rounded-lg border border-line bg-background p-3">
+          <div className="flex flex-wrap gap-2">
+            <Popover label="Yazı ekle">
+              <MenuItems
+                items={textRoles.map((role) => ({
+                  label: textRoleLabels[role],
+                  onSelect: () => addElement(createTextElement(role as TextRole)),
+                }))}
+              />
+            </Popover>
+            <Popover label="Görsel ekle" align="end">
+              <MenuItems
+                items={[
+                  ...imageSources("add"),
+                  { label: "Yarı saydam arka plan (kulüp görseli)", onSelect: () => openPicker("pool", "background") },
+                ]}
+              />
+            </Popover>
+          </div>
+
           <div>
             <p className="mb-1.5 text-xs font-medium text-ink">Arka plan rengi</p>
             <ColorChoices value={slide.background} onChange={(background) => updateSlide({ background })} />
           </div>
 
           <div>
-            <p className="mb-1.5 text-xs font-medium text-ink">Slayttaki öğeler</p>
-            <div className="flex flex-col gap-1">
+            <p className="mb-1.5 text-xs font-medium text-ink">Öğeler</p>
+            <div className="flex flex-col gap-0.5">
               {slide.elements.map((element) => {
                 const active = element.id === selected?.id;
                 return (
@@ -510,239 +696,161 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
                     aria-pressed={active}
                     onClick={() => setSelectedId(element.id)}
                     className={cn(
-                      "rounded-md px-2 py-1.5 text-left text-xs font-medium",
+                      "truncate rounded-md px-2 py-1.5 text-left text-xs font-medium",
                       active ? "bg-accent text-white" : "text-ink hover:bg-subtle",
                     )}
                   >
-                    {elementLabel(element)}
+                    {isBackground(element) ? "Arka plan görseli" : elementLabel(element)}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {selected?.kind === "text" && (
-            <div className="space-y-3 border-t border-line pt-3">
-              <p className="text-xs font-medium text-ink">{textRoleLabels[selected.role]}</p>
-              <textarea
-                value={selected.text}
-                onChange={(event) =>
-                  patchElement(selected.id, {
-                    text: event.target.value.slice(0, 400),
-                  })
-                }
-                rows={3}
-                className={cn(inputStyles, "resize-y leading-relaxed")}
-              />
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-ink">Yazı rengi</p>
-                <ColorChoices value={selected.color} onChange={(color) => patchElement(selected.id, { color })} />
-              </div>
-              <div className="flex gap-2">
-                <Pill
-                  active={selected.font === "display"}
-                  onClick={() => patchElement(selected.id, { font: "display" })}
-                >
-                  Serif
-                </Pill>
-                <Pill active={selected.font === "sans"} onClick={() => patchElement(selected.id, { font: "sans" })}>
-                  Düz
-                </Pill>
-              </div>
-              <Slider
-                label="Yazı boyutu"
-                min={16}
-                max={120}
-                step={1}
-                value={selected.fontSize}
-                suffix={`${selected.fontSize} px`}
-                onChange={(fontSize) => patchElement(selected.id, { fontSize })}
-              />
-              <div className="flex gap-2">
-                <Pill active={selected.align === "left"} onClick={() => patchElement(selected.id, { align: "left" })}>
-                  Sola
-                </Pill>
-                <Pill
-                  active={selected.align === "center"}
-                  onClick={() => patchElement(selected.id, { align: "center" })}
-                >
-                  Ortaya
-                </Pill>
-              </div>
-            </div>
-          )}
-
-          {selected?.kind === "image" && (
-            <div className="space-y-3 border-t border-line pt-3">
-              <p className="text-xs font-medium text-ink">Fotoğraf</p>
-              <Slider
-                label="Görünürlük"
-                min={5}
-                max={100}
-                step={1}
-                value={Math.round(selected.opacity * 100)}
-                suffix={`%${Math.round(selected.opacity * 100)}`}
-                onChange={(value) => patchElement(selected.id, { opacity: value / 100 })}
-              />
-              <div className="flex flex-wrap gap-2">
-                <Pill active={selected.fit === "cover"} onClick={() => patchElement(selected.id, { fit: "cover" })}>
-                  Doldur
-                </Pill>
-                <Pill active={selected.fit === "contain"} onClick={() => patchElement(selected.id, { fit: "contain" })}>
-                  Sığdır
-                </Pill>
-              </div>
-              <button
-                type="button"
-                onClick={() => makeBackground(selected.id)}
-                className={buttonStyles({ variant: "secondary", size: "sm" })}
-              >
-                <Icon name="layers" className="size-3.5" />
-                Arka plan yap
-              </button>
-              <Slider
-                label="Fotoğraf ölçeği"
-                min={1}
-                max={2.5}
-                step={0.05}
-                value={selected.scale}
-                suffix={`%${Math.round(selected.scale * 100)}`}
-                onChange={(scale) => patchElement(selected.id, { scale })}
-              />
-              <Slider
-                label="Yatay kırpma"
-                min={0}
-                max={100}
-                step={1}
-                value={selected.focusX}
-                suffix={`${Math.round(selected.focusX)}`}
-                onChange={(focusX) => patchElement(selected.id, { focusX })}
-              />
-              <Slider
-                label="Dikey kırpma"
-                min={0}
-                max={100}
-                step={1}
-                value={selected.focusY}
-                suffix={`${Math.round(selected.focusY)}`}
-                onChange={(focusY) => patchElement(selected.id, { focusY })}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  replaceRef.current = true;
-                  fileRef.current?.click();
-                }}
-                className={buttonStyles({ variant: "secondary", size: "sm" })}
-              >
-                {selected.src ? "Fotoğrafı değiştir" : "Fotoğraf yükle"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPoolTarget(null);
-                  setStockTarget("replace");
-                }}
-                className={buttonStyles({ variant: "secondary", size: "sm" })}
-              >
-                Stok görsel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setStockTarget(null);
-                  setPoolTarget("replace");
-                }}
-                className={buttonStyles({ variant: "secondary", size: "sm" })}
-              >
-                Kulüp görseli
-              </button>
-              {selected.credit && <p className="text-[11px] leading-relaxed text-muted">{selected.credit}</p>}
-            </div>
-          )}
-
           {selected && (
-            <button
-              type="button"
-              onClick={() => {
-                updateSlide((item) => ({
-                  ...item,
-                  elements: item.elements.filter((element) => element.id !== selected.id),
-                }));
-                setSelectedId(null);
-              }}
-              className={buttonStyles({ variant: "ghost", size: "sm" })}
-            >
-              Öğeyi sil
-            </button>
-          )}
-
-          <div className="space-y-2 border-t border-line pt-3">
-            <p className="text-xs font-medium text-ink">Öğe ekle</p>
-            <div className="flex flex-wrap gap-2">
-              {textRoles.map((role) => (
+            <div className="space-y-3 border-t border-line pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-ink">
+                  {isBackground(selected) ? "Arka plan görseli" : elementLabel(selected)}
+                </p>
                 <button
-                  key={role}
                   type="button"
-                  onClick={() => addElement(createTextElement(role as TextRole))}
-                  className={buttonStyles({ variant: "secondary", size: "sm" })}
+                  onClick={() => {
+                    updateSlide((item) => ({
+                      ...item,
+                      elements: item.elements.filter((element) => element.id !== selected.id),
+                    }));
+                    setSelectedId(null);
+                  }}
+                  className="text-xs text-muted hover:text-[#a2452f]"
                 >
-                  {textRoleLabels[role]}
+                  Sil
                 </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  replaceRef.current = false;
-                  fileRef.current?.click();
-                }}
-                className={buttonStyles({ variant: "secondary", size: "sm" })}
-              >
-                Fotoğraf
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPoolTarget(null);
-                  setStockTarget("add");
-                }}
-                className={buttonStyles({ variant: "secondary", size: "sm" })}
-              >
-                Stok görsel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setStockTarget(null);
-                  setPoolTarget("add");
-                }}
-                className={buttonStyles({ variant: "secondary", size: "sm" })}
-              >
-                Kulüp görseli
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setStockTarget(null);
-                  setPoolTarget("background");
-                }}
-                className={buttonStyles({ variant: "secondary", size: "sm" })}
-              >
-                Arka plan görseli
-              </button>
+              </div>
+
+              {selected.kind === "text" && (
+                <>
+                  <textarea
+                    value={selected.text}
+                    aria-label={`${textRoleLabels[selected.role]} metni`}
+                    onChange={(event) => patchElement(selected.id, { text: event.target.value.slice(0, 400) })}
+                    rows={3}
+                    className={cn(inputStyles, "resize-y leading-relaxed")}
+                  />
+                  <ColorChoices value={selected.color} onChange={(color) => patchElement(selected.id, { color })} />
+                  <Slider
+                    label="Yazı boyutu"
+                    min={16}
+                    max={120}
+                    step={1}
+                    value={selected.fontSize}
+                    suffix={`${selected.fontSize} px`}
+                    onChange={(fontSize) => patchElement(selected.id, { fontSize })}
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    <Pill
+                      active={selected.font === "display"}
+                      onClick={() => patchElement(selected.id, { font: "display" })}
+                    >
+                      Serif
+                    </Pill>
+                    <Pill active={selected.font === "sans"} onClick={() => patchElement(selected.id, { font: "sans" })}>
+                      Düz
+                    </Pill>
+                    <Pill
+                      active={selected.align === "left"}
+                      onClick={() => patchElement(selected.id, { align: "left" })}
+                    >
+                      Sola
+                    </Pill>
+                    <Pill
+                      active={selected.align === "center"}
+                      onClick={() => patchElement(selected.id, { align: "center" })}
+                    >
+                      Ortaya
+                    </Pill>
+                  </div>
+                </>
+              )}
+
+              {selected.kind === "image" && (
+                <>
+                  <Popover label={selected.src ? "Görseli değiştir" : "Görsel seç"}>
+                    <MenuItems items={imageSources("replace")} />
+                  </Popover>
+                  <Slider
+                    label="Görünürlük"
+                    min={5}
+                    max={100}
+                    step={1}
+                    value={Math.round(selected.opacity * 100)}
+                    suffix={`%${Math.round(selected.opacity * 100)}`}
+                    onChange={(value) => patchElement(selected.id, { opacity: value / 100 })}
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    <Pill active={selected.fit === "cover"} onClick={() => patchElement(selected.id, { fit: "cover" })}>
+                      Doldur
+                    </Pill>
+                    <Pill
+                      active={selected.fit === "contain"}
+                      onClick={() => patchElement(selected.id, { fit: "contain" })}
+                    >
+                      Sığdır
+                    </Pill>
+                    {!isBackground(selected) && <Pill onClick={() => makeBackground(selected.id)}>Arka plan yap</Pill>}
+                  </div>
+                  <details className="group">
+                    <summary className="cursor-pointer select-none text-xs font-medium text-muted hover:text-ink">
+                      Ölçek ve kırpma
+                    </summary>
+                    <div className="mt-2 space-y-3">
+                      <Slider
+                        label="Ölçek"
+                        min={1}
+                        max={2.5}
+                        step={0.05}
+                        value={selected.scale}
+                        suffix={`%${Math.round(selected.scale * 100)}`}
+                        onChange={(scale) => patchElement(selected.id, { scale })}
+                      />
+                      <Slider
+                        label="Yatay konum"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={selected.focusX}
+                        suffix={`${Math.round(selected.focusX)}`}
+                        onChange={(focusX) => patchElement(selected.id, { focusX })}
+                      />
+                      <Slider
+                        label="Dikey konum"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={selected.focusY}
+                        suffix={`${Math.round(selected.focusY)}`}
+                        onChange={(focusY) => patchElement(selected.id, { focusY })}
+                      />
+                    </div>
+                  </details>
+                  {selected.credit && <p className="text-[11px] leading-relaxed text-muted">{selected.credit}</p>}
+                </>
+              )}
             </div>
-          </div>
+          )}
         </div>
       </div>
-
-      {stockTarget && <StockImagePicker onPick={addStockImage} onClose={() => setStockTarget(null)} />}
-      {poolTarget && <PoolImagePicker onPick={addPoolImage} onClose={() => setPoolTarget(null)} />}
 
       {message && (
         <p role="status" className="rounded-lg border border-line bg-subtle px-3 py-2 text-sm text-ink">
           {message}
         </p>
       )}
+
+      <div ref={pickerRef} className="scroll-mt-24">
+        {stockTarget && <StockImagePicker onPick={addStockImage} onClose={() => setStockTarget(null)} />}
+        {poolTarget && <PoolImagePicker onPick={addPoolImage} onClose={() => setPoolTarget(null)} />}
+      </div>
 
       <input
         ref={fileRef}

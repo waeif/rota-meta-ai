@@ -8,7 +8,7 @@ import { assignableRoles, type MemberRow } from "@/lib/members/types";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { inputStyles } from "@/components/ui/field";
+import { compactSelectStyles } from "@/components/ui/field";
 
 function MemberItem({
   member,
@@ -75,7 +75,7 @@ function MemberItem({
               const role = event.target.value;
               run(() => changeMemberRole(member.id, role));
             }}
-            className={`${inputStyles} h-8 w-auto py-0 text-xs`}
+            className={compactSelectStyles}
           >
             {assignableRoles.map((role) => (
               <option key={role} value={role}>

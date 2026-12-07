@@ -7,21 +7,28 @@ import type { NewsItem } from "@/lib/news/types";
 import { generatePostDraft, improveCaption, type AiDraft } from "@/lib/ai/actions";
 import { savePost } from "@/lib/posts/actions";
 import { createSlide, describeSlide, type SlideDesign } from "@/lib/posts/design";
-import { CAPTION_LIMIT, HASHTAG_LIMIT, postFormatLabels, type PostFormat } from "@/lib/posts/types";
+import { CAPTION_LIMIT, HASHTAG_LIMIT, type PostFormat } from "@/lib/posts/types";
 import { buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, inputStyles } from "@/components/ui/field";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { HashtagEditor } from "@/components/posts/hashtag-editor";
 import { InstagramPreview } from "@/components/posts/instagram-preview";
 import { DesignEditor } from "./design-editor";
 
-const CAROUSEL_LIMIT = 10;
-
-const formatOptions: { id: PostFormat; icon: IconName; description: string }[] = [
-  { id: "tekli", icon: "square", description: "Tek slaytlık gönderi" },
-  { id: "carousel", icon: "layers", description: `2–${CAROUSEL_LIMIT} slayt, kaydırmalı` },
-];
+function SectionTitle({ step, title, description }: { step: number; title: string; description: string }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent/10 text-xs font-semibold text-accent">
+        {step}
+      </span>
+      <div>
+        <h2 className="font-display text-xl font-medium text-ink">{title}</h2>
+        <p className="mt-0.5 text-xs text-muted">{description}</p>
+      </div>
+    </div>
+  );
+}
 
 type Notice = { tone: "success" | "info"; text: string; link?: boolean; undo?: boolean };
 
@@ -187,7 +194,11 @@ function StudioEditor({ sourceNews, defaultHashtags = [] }: StudioProps) {
       }
       remember();
       setCaption(result.caption);
-      setNotice({ tone: "info", text: "Açıklama yapay zekâ ile düzenlendi. Kontrol edip gerekirse değiştir.", undo: true });
+      setNotice({
+        tone: "info",
+        text: "Açıklama yapay zekâ ile düzenlendi. Kontrol edip gerekirse değiştir.",
+        undo: true,
+      });
     });
   }
 
@@ -205,172 +216,166 @@ function StudioEditor({ sourceNews, defaultHashtags = [] }: StudioProps) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
-      <Card className="space-y-6">
-        {sourceNews && (
-          <div className="rounded-lg border border-line bg-subtle px-4 py-3 text-sm">
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-accent">Haberden oluşturuldu</p>
-            <p className="mt-1 text-ink">{sourceNews.title}</p>
-            <a
-              href={sourceNews.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-1 inline-flex items-center gap-1 text-xs text-muted hover:text-accent"
-            >
-              {sourceNews.source}
-              <Icon name="external-link" className="size-3" />
-            </a>
-          </div>
-        )}
-
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-medium text-ink">Gönderi türü</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {formatOptions.map((option) => {
-              const active = format === option.id;
-              return (
-                <label
-                  key={option.id}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3",
-                    active ? "border-accent bg-accent/5" : "border-line hover:bg-subtle/60",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="format"
-                    value={option.id}
-                    checked={active}
-                    onChange={() => changeFormat(option.id)}
-                    className="sr-only"
-                  />
-                  <Icon name={option.icon} className={cn("size-5", active ? "text-accent" : "text-muted")} />
-                  <span>
-                    <span className="block text-sm font-medium text-ink">{postFormatLabels[option.id]}</span>
-                    <span className="block text-xs text-muted">{option.description}</span>
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        <DesignEditor
-          slides={slides}
-          index={slideIndex}
-          format={format}
-          onSlides={setSlides}
-          onIndex={setSlideIndex}
-          onCredit={addCredit}
-        />
-
-        <Field
-          label="Gönderi başlığı"
-          htmlFor="title"
-          hint="Instagram'da görünmez; ekip içi takip ve onay süreci için kullanılır."
-          aside={
-            <button
-              type="button"
-              onClick={prepareWithAi}
-              disabled={aiBusy}
-              className={buttonStyles({ variant: "ghost", size: "sm" })}
-            >
-              <Icon name="sparkles" className="size-3.5 text-accent" />
-              {aiBusy ? "Hazırlanıyor…" : sourceNews ? "AI ile haberden hazırla" : "AI ile hazırla"}
-            </button>
-          }
-        >
-          <input
-            id="title"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Örn. Kariyer Günleri 2026 duyurusu"
-            className={inputStyles}
+      <div className="min-w-0 space-y-6">
+        <Card className="space-y-5">
+          <SectionTitle
+            step={1}
+            title="Tasarım"
+            description="Slaytı hazırla: şablon seç, yazıları düzenle, görsel ekle."
           />
-        </Field>
+          {sourceNews && (
+            <div className="rounded-lg border border-line bg-subtle px-4 py-3 text-sm">
+              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-accent">Haberden oluşturuldu</p>
+              <p className="mt-1 text-ink">{sourceNews.title}</p>
+              <a
+                href={sourceNews.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 inline-flex items-center gap-1 text-xs text-muted hover:text-accent"
+              >
+                {sourceNews.source}
+                <Icon name="external-link" className="size-3" />
+              </a>
+            </div>
+          )}
 
-        <Field
-          label="Açıklama metni"
-          htmlFor="caption"
-          aside={
-            <button
-              type="button"
-              onClick={improveWithAi}
-              disabled={aiBusy}
-              className={buttonStyles({ variant: "ghost", size: "sm" })}
-            >
-              <Icon name="sparkles" className="size-3.5 text-accent" />
-              {aiBusy ? "Çalışıyor…" : "AI ile metni geliştir"}
-            </button>
-          }
-          hint={
-            <span className={cn(caption.length > CAPTION_LIMIT && "text-[#a2452f]")}>
-              {caption.length.toLocaleString("tr-TR")} / {CAPTION_LIMIT.toLocaleString("tr-TR")} karakter
-            </span>
-          }
-        >
-          <textarea
-            id="caption"
-            value={caption}
-            onChange={(event) => setCaption(event.target.value)}
-            rows={7}
-            placeholder="Gönderinin açıklama metnini yaz…"
-            className={cn(inputStyles, "resize-y leading-relaxed")}
+          <DesignEditor
+            slides={slides}
+            index={slideIndex}
+            format={format}
+            onSlides={setSlides}
+            onIndex={setSlideIndex}
+            onFormat={changeFormat}
+            onCredit={addCredit}
           />
-        </Field>
+        </Card>
 
-        <Field label="Hashtag'ler" htmlFor="hashtags">
-          <HashtagEditor id="hashtags" value={hashtags} onChange={setHashtags} />
-        </Field>
+        <Card className="space-y-5">
+          <SectionTitle
+            step={2}
+            title="Metin"
+            description="Instagram'da görselin altında görünecek açıklama ve hashtag'ler."
+          />
 
-        {errors.length > 0 && (
-          <div role="alert" className="rounded-lg border border-[#a2452f]/20 bg-[#f7e6e1] px-4 py-3 text-sm text-[#a2452f]">
-            <ul className="list-inside list-disc space-y-0.5">
-              {errors.map((error) => (
-                <li key={error}>{error}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {notice && (
-          <p
-            role="status"
-            className={cn(
-              "rounded-lg border px-4 py-3 text-sm",
-              notice.tone === "success" ? "border-[#56703f]/20 bg-[#eef2e8] text-[#56703f]" : "border-line bg-subtle text-ink",
-            )}
+          <Field
+            label="Gönderi başlığı"
+            htmlFor="title"
+            hint="Instagram'da görünmez; ekip içi takip ve onay süreci için kullanılır."
+            aside={
+              <button
+                type="button"
+                onClick={prepareWithAi}
+                disabled={aiBusy}
+                className={buttonStyles({ variant: "ghost", size: "sm" })}
+              >
+                <Icon name="sparkles" className="size-3.5 text-accent" />
+                {aiBusy ? "Hazırlanıyor…" : sourceNews ? "AI ile haberden hazırla" : "AI ile hazırla"}
+              </button>
+            }
           >
-            {notice.text}
-            {notice.undo && undo && (
-              <>
-                {" "}
-                <button type="button" onClick={restore} className="font-medium underline underline-offset-2">
-                  Geri al
-                </button>
-              </>
-            )}
-            {notice.link && (
-              <>
-                {" "}
-                <Link href="/onay-merkezi" className="font-medium underline underline-offset-2">
-                  Onay Merkezi&apos;ni aç
-                </Link>
-              </>
-            )}
-          </p>
-        )}
+            <input
+              id="title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="Örn. Kariyer Günleri 2026 duyurusu"
+              className={inputStyles}
+            />
+          </Field>
 
-        <div className="flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:justify-end">
-          <button type="button" onClick={() => persist(false)} disabled={saving} className={buttonStyles({ variant: "secondary" })}>
-            <Icon name="save" className="size-4" />
-            Taslak Kaydet
-          </button>
-          <button type="button" onClick={() => persist(true)} disabled={saving} className={buttonStyles()}>
-            <Icon name="send" className="size-4" />
-            {saving ? "Kaydediliyor…" : "Onaya Gönder"}
-          </button>
-        </div>
-      </Card>
+          <Field
+            label="Açıklama metni"
+            htmlFor="caption"
+            aside={
+              <button
+                type="button"
+                onClick={improveWithAi}
+                disabled={aiBusy}
+                className={buttonStyles({ variant: "ghost", size: "sm" })}
+              >
+                <Icon name="sparkles" className="size-3.5 text-accent" />
+                {aiBusy ? "Çalışıyor…" : "AI ile metni geliştir"}
+              </button>
+            }
+            hint={
+              <span className={cn(caption.length > CAPTION_LIMIT && "text-[#a2452f]")}>
+                {caption.length.toLocaleString("tr-TR")} / {CAPTION_LIMIT.toLocaleString("tr-TR")} karakter
+              </span>
+            }
+          >
+            <textarea
+              id="caption"
+              value={caption}
+              onChange={(event) => setCaption(event.target.value)}
+              rows={7}
+              placeholder="Gönderinin açıklama metnini yaz…"
+              className={cn(inputStyles, "resize-y leading-relaxed")}
+            />
+          </Field>
+
+          <Field label="Hashtag'ler" htmlFor="hashtags">
+            <HashtagEditor id="hashtags" value={hashtags} onChange={setHashtags} />
+          </Field>
+
+          {errors.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-lg border border-[#a2452f]/20 bg-[#f7e6e1] px-4 py-3 text-sm text-[#a2452f]"
+            >
+              <ul className="list-inside list-disc space-y-0.5">
+                {errors.map((error) => (
+                  <li key={error}>{error}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {notice && (
+            <p
+              role="status"
+              className={cn(
+                "rounded-lg border px-4 py-3 text-sm",
+                notice.tone === "success"
+                  ? "border-[#56703f]/20 bg-[#eef2e8] text-[#56703f]"
+                  : "border-line bg-subtle text-ink",
+              )}
+            >
+              {notice.text}
+              {notice.undo && undo && (
+                <>
+                  {" "}
+                  <button type="button" onClick={restore} className="font-medium underline underline-offset-2">
+                    Geri al
+                  </button>
+                </>
+              )}
+              {notice.link && (
+                <>
+                  {" "}
+                  <Link href="/onay-merkezi" className="font-medium underline underline-offset-2">
+                    Onay Merkezi&apos;ni aç
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => persist(false)}
+              disabled={saving}
+              className={buttonStyles({ variant: "secondary" })}
+            >
+              <Icon name="save" className="size-4" />
+              Taslak Kaydet
+            </button>
+            <button type="button" onClick={() => persist(true)} disabled={saving} className={buttonStyles()}>
+              <Icon name="send" className="size-4" />
+              {saving ? "Kaydediliyor…" : "Onaya Gönder"}
+            </button>
+          </div>
+        </Card>
+      </div>
 
       <aside className="lg:sticky lg:top-24">
         <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-muted">Instagram önizlemesi</p>
