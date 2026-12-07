@@ -8,6 +8,8 @@ export type SessionUser = {
   email: string;
   displayName: string;
   initials: string;
+  /** Panelden geçici şifreyle açılan hesap, şifresini henüz değiştirmedi. */
+  mustChangePassword: boolean;
 };
 
 export type Member = SessionUser & {
@@ -17,13 +19,27 @@ export type Member = SessionUser & {
 
 function initialsOf(name: string) {
   const parts = name.split(/[\s._-]+/).filter(Boolean);
-  const letters = parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : name.slice(0, 2);
+  const letters =
+    parts.length > 1
+      ? parts[0][0] + parts[parts.length - 1][0]
+      : name.slice(0, 2);
   return letters.toLocaleUpperCase("tr-TR");
 }
 
-function toSessionUser(id: string, email: string, fullName: string): SessionUser {
+function toSessionUser(
+  id: string,
+  email: string,
+  fullName: string,
+  mustChangePassword = false,
+): SessionUser {
   const displayName = fullName.trim() || email.split("@")[0] || "Kullanıcı";
-  return { id, email, displayName, initials: initialsOf(displayName) };
+  return {
+    id,
+    email,
+    displayName,
+    initials: initialsOf(displayName),
+    mustChangePassword,
+  };
 }
 
 /** Oturumdaki kullanıcıyı doğrulanmış JWT üzerinden okur; oturum yoksa `null` döner. */
@@ -33,8 +49,14 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   if (error || !data) return null;
 
   const { sub, email = "", user_metadata: metadata } = data.claims;
-  const fullName = typeof metadata?.full_name === "string" ? metadata.full_name : "";
-  return toSessionUser(sub, email, fullName);
+  const fullName =
+    typeof metadata?.full_name === "string" ? metadata.full_name : "";
+  return toSessionUser(
+    sub,
+    email,
+    fullName,
+    metadata?.must_change_password === true,
+  );
 });
 
 /**
@@ -53,9 +75,12 @@ export const getMember = cache(async (): Promise<Member | null> => {
     .maybeSingle();
   if (error || !data || !isRole(data.role)) return null;
 
-  const email = typeof data.email === "string" && data.email ? data.email : user.email;
+  const email =
+    typeof data.email === "string" && data.email ? data.email : user.email;
   const fullName = typeof data.full_name === "string" ? data.full_name : "";
-  const profileUser = fullName.trim() ? toSessionUser(user.id, email, fullName) : { ...user, email };
+  const profileUser = fullName.trim()
+    ? toSessionUser(user.id, email, fullName, user.mustChangePassword)
+    : { ...user, email };
 
   return { ...profileUser, role: data.role, isActive: data.is_active === true };
 });

@@ -21,7 +21,8 @@ export type Permission =
   | "news_sources.manage"
   | "news.manage"
   | "settings.manage"
-  | "audit.view";
+  | "audit.view"
+  | "users.manage";
 
 const permissionRoles: Record<Permission, readonly Role[]> = {
   "content.create": ["ana_admin", "admin", "editor"],
@@ -30,6 +31,7 @@ const permissionRoles: Record<Permission, readonly Role[]> = {
   "news.manage": ["ana_admin"],
   "settings.manage": ["ana_admin", "admin"],
   "audit.view": ["ana_admin", "admin"],
+  "users.manage": ["ana_admin"],
 };
 
 export function can(role: Role, permission: Permission) {

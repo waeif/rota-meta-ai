@@ -1,10 +1,16 @@
 import { Suspense, type ReactNode } from "react";
 import { requireMember } from "@/lib/auth/session";
 import { AppShell } from "@/components/layout/app-shell";
+import { PasswordNotice } from "@/components/layout/password-notice";
 
 async function MemberGate({ children }: { children: ReactNode }) {
-  await requireMember();
-  return children;
+  const member = await requireMember();
+  return (
+    <>
+      {member.mustChangePassword && <PasswordNotice />}
+      {children}
+    </>
+  );
 }
 
 function PageFallback() {

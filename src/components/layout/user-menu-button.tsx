@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/lib/auth/actions";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +13,12 @@ type UserMenuButtonProps = {
   roleLabel: string;
 };
 
-export function UserMenuButton({ displayName, email, initials, roleLabel }: UserMenuButtonProps) {
+export function UserMenuButton({
+  displayName,
+  email,
+  initials,
+  roleLabel,
+}: UserMenuButtonProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -47,21 +53,38 @@ export function UserMenuButton({ displayName, email, initials, roleLabel }: User
           {initials}
         </span>
         <span className="hidden max-w-40 text-left leading-tight sm:block">
-          <span className="block truncate text-sm font-medium text-ink">{displayName}</span>
-          <span className="block truncate text-[11px] text-muted">{roleLabel}</span>
+          <span className="block truncate text-sm font-medium text-ink">
+            {displayName}
+          </span>
+          <span className="block truncate text-[11px] text-muted">
+            {roleLabel}
+          </span>
         </span>
-        <Icon name="chevron-down" className="hidden size-4 text-muted sm:block" />
+        <Icon
+          name="chevron-down"
+          className="hidden size-4 text-muted sm:block"
+        />
       </button>
 
       {open && (
         <div className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-surface">
           <div className="border-b border-line px-4 py-3">
-            <p className="truncate text-sm font-medium text-ink">{displayName}</p>
+            <p className="truncate text-sm font-medium text-ink">
+              {displayName}
+            </p>
             <p className="truncate text-xs text-muted">{email}</p>
             <Badge tone="accent" className="mt-2">
               {roleLabel}
             </Badge>
           </div>
+          <Link
+            href="/profil"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-2 border-b border-line px-4 py-3 text-left text-sm text-ink hover:bg-subtle"
+          >
+            <Icon name="users" className="size-4 text-muted" />
+            Profil ve şifre
+          </Link>
           <form action={signOut}>
             <button
               type="submit"
