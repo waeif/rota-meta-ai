@@ -162,8 +162,7 @@ Tasarım:
 - Konuya göre görsel atmosfer seç (ör. yapay zekâ: teknolojik ve dijital; oyun: dinamik; üniversite: akademik ve sade; girişimcilik: iş dünyası; bilim: temiz ve modern).
 - Palet: 5 renk, "#RRGGBB". Yazı ile zemin arasında güçlü kontrast olsun; tüm slaytlar aynı paleti kullanır.
 - "typography": "klasik" (serif başlık), "modern" (düz başlık) veya "karma".
-- En fazla ${CAROUSEL_MAX_PHOTOS} slaytta fotoğraf ("foto" veya "yari-saydam-foto"); diğerleri "renk". Kapakta fotoğraf tercih et.
-- "imageQuery": fotoğraf isteyen slaytlar için Openverse'te aranacak 2-5 kelimelik İngilizce sorgu (somut nesne veya sahne; marka/kişi adı yazma). Fotoğraf yoksa boş.
+- Fotoğraf kullanılmaz: her slaytta "background": "renk" ve "imageQuery": "" yaz. Görsel dili renk, tipografi ve yerleşimle kur.
 - "placement": metnin slayttaki yeri ("ust", "orta", "alt").
 
 Yalnızca şu JSON nesnesiyle yanıt ver:

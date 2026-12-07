@@ -109,8 +109,11 @@ type DesignEditorProps = {
   onSlides: (slides: SlideDesign[]) => void;
   onIndex: (index: number) => void;
   onFormat: (format: PostFormat) => void;
-  /** Stok görsel eklendiğinde lisans atfını iletir. */
-  onCredit?: (credit: string) => void;
+  /**
+   * Görsel atfı değiştiğinde çağrılır: `credit` yeni stok görselin atfı (yoksa boş),
+   * `previous` değiştirilen görselin eski atfı (açıklamadan kaldırılması için).
+   */
+  onCredit?: (credit: string, previous?: string) => void;
 };
 
 function Pill({ active, children, onClick }: { active?: boolean; children: string; onClick: () => void }) {
@@ -329,7 +332,9 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onForma
       const src = await readDesignImage(file);
       setMessage(null);
       if (replaceRef.current && selected?.kind === "image") {
+        const previous = selected.credit;
         patchElement(selected.id, { src, scale: 1, credit: "" });
+        if (previous) onCredit?.("", previous);
       } else {
         addElement(createImageElement(src));
       }
@@ -341,7 +346,9 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onForma
   }
 
   function addStockImage(src: string, credit: string) {
+    let previous = "";
     if (stockTarget === "replace" && selected?.kind === "image") {
+      previous = selected.credit;
       patchElement(selected.id, {
         src,
         scale: 1,
@@ -354,8 +361,8 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onForma
       addElement(createImageElement(src, credit));
     }
     setStockTarget(null);
+    if (credit || previous) onCredit?.(credit, previous);
     if (credit) {
-      onCredit?.(credit);
       setMessage("Görsel eklendi. Lisans gereği atıf açıklama metninin sonuna eklendi; silme.");
     }
   }
@@ -365,6 +372,7 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onForma
     setPoolTarget(null);
     setMessage(null);
     if (target === "replace" && selected?.kind === "image") {
+      const previous = selected.credit;
       patchElement(selected.id, {
         src,
         scale: 1,
@@ -372,6 +380,7 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onForma
         focusY: 50,
         credit: "",
       });
+      if (previous) onCredit?.("", previous);
       return;
     }
     if (slide.elements.length >= 12) {

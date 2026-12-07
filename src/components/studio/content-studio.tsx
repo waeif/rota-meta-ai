@@ -161,10 +161,24 @@ function StudioEditor({ sourceNews, sourceHasFullText = false, defaultHashtags =
     });
   }
 
-  function addCredit(credit: string) {
+  function addCredit(credit: string, previous?: string) {
+    // Eski atıf, başka bir görsel de kullanmıyorsa açıklamadan kaldırılır.
+    const stillUsed =
+      previous &&
+      slides.flatMap((slide) => slide.elements).filter((item) => item.kind === "image" && item.credit === previous)
+        .length > 1;
     setCaption((current) => {
-      if (current.includes(credit)) return current;
-      const base = current.trimEnd();
+      let next = current;
+      if (previous && !stillUsed && previous !== credit) {
+        next = next
+          .split("\n")
+          .filter((line) => line.trim() !== previous.trim())
+          .join("\n")
+          .replace(/\n{3,}/g, "\n\n")
+          .trimEnd();
+      }
+      if (!credit || next.includes(credit)) return next;
+      const base = next.trimEnd();
       return base ? `${base}\n\n${credit}` : credit;
     });
   }
@@ -175,13 +189,13 @@ function StudioEditor({ sourceNews, sourceHasFullText = false, defaultHashtags =
 
   function applyCarousel(result: GeneratedCarousel) {
     remember();
-    const credits = creditLines(caption);
+    // Carousel stok görsel içermez; önceki görsellerin atıfları taşınmaz.
     const sourceLine = sourceNews ? `Kaynak: ${sourceNews.source}` : "";
     setFormat("carousel");
     setSlides(result.slides);
     setSlideIndex(0);
     setTitle(result.plan.title || title);
-    setCaption([result.plan.caption, sourceLine, ...credits].filter(Boolean).join("\n\n").slice(0, CAPTION_LIMIT));
+    setCaption([result.plan.caption, sourceLine].filter(Boolean).join("\n\n").slice(0, CAPTION_LIMIT));
     setHashtags((current) => Array.from(new Set([...current, ...result.plan.hashtags])).slice(0, HASHTAG_LIMIT));
     setErrors([]);
     setNotice({

@@ -625,6 +625,11 @@ function coverSlide(context: SlideContext): DesignElement[] {
   return items;
 }
 
+/** Ara slaytlarda "foto" zemininde fotoğrafın kapladığı üst bölümün yüksekliği. */
+function bandPhotoHeight(frame: Frame) {
+  return Math.round((frame.contentBottom - frame.contentTop) * 0.42);
+}
+
 function backgroundFor(context: SlideContext, items: DesignElement[]) {
   const { frame, slide, image } = context;
   if (!image) return { top: frame.contentTop };
@@ -633,7 +638,7 @@ function backgroundFor(context: SlideContext, items: DesignElement[]) {
     return { top: frame.contentTop };
   }
   // "foto": üst bölümde fotoğraf, metin altında.
-  const photoHeight = Math.round((frame.contentBottom - frame.contentTop) * 0.42);
+  const photoHeight = bandPhotoHeight(frame);
   items.push(
     photo(frame, "foto", image, {
       x: frame.margin,

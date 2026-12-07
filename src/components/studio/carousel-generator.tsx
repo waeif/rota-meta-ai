@@ -83,15 +83,22 @@ export function CarouselGenerator({ newsId, sourceName, fullText, defaultSize, o
       }
       setStage("build");
       const headerLogo = await tintLogo(HEADER_LOGO_PATH, headerLogoColor(result.plan));
-      const slides = buildPlannedSlides(result.plan, { size, sourceName, clubLogo: logo, headerLogo });
-      onGenerated({ plan: result.plan, slides, warnings: result.warnings ?? [] });
+      const slides = buildPlannedSlides(result.plan, {
+        size,
+        sourceName,
+        clubLogo: logo,
+        headerLogo,
+      });
+      const warnings = [
+        ...(result.warnings ?? []),
+        ...(headerLogo ? [] : ["Üniversite logosu bulunamadı (public/bartin-universitesi-logo.png)."]),
+      ];
+      onGenerated({ plan: result.plan, slides, warnings });
       setSummary({
         text: `${slides.length} slayt hazırlandı · ${carouselTopicLabels[result.plan.topic]}${
           result.plan.concept ? ` · ${result.plan.concept}` : ""
         }`,
-        warnings: headerLogo
-          ? (result.warnings ?? [])
-          : [...(result.warnings ?? []), "Üniversite logosu bulunamadı (public/bartin-universitesi-logo.png)."],
+        warnings,
       });
       setStage("idle");
     });
