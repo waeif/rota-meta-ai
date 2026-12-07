@@ -3,7 +3,10 @@ import { canvasSizes, type DesignElement, type DesignFont, type SlideDesign } fr
 function primaryFont(font: DesignFont) {
   const variable = font === "display" ? "--font-newsreader" : "--font-geist-sans";
   const raw = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
-  const name = raw.split(",")[0]?.trim().replace(/^['"]|['"]$/g, "");
+  const name = raw
+    .split(",")[0]
+    ?.trim()
+    .replace(/^['"]|['"]$/g, "");
   return name || (font === "display" ? "Georgia" : "sans-serif");
 }
 
@@ -39,7 +42,13 @@ function loadImage(src: string) {
   });
 }
 
-function drawImage(ctx: CanvasRenderingContext2D, image: HTMLImageElement, item: DesignElement, canvasWidth: number, canvasHeight: number) {
+function drawImage(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  item: DesignElement,
+  canvasWidth: number,
+  canvasHeight: number,
+) {
   const boxX = (item.x / 100) * canvasWidth;
   const boxY = (item.y / 100) * canvasHeight;
   const boxW = (item.w / 100) * canvasWidth;
@@ -48,12 +57,15 @@ function drawImage(ctx: CanvasRenderingContext2D, image: HTMLImageElement, item:
   const boxRatio = boxW / boxH;
   let drawW: number;
   let drawH: number;
-  if (imageRatio > boxRatio) {
-    drawH = boxH;
-    drawW = boxH * imageRatio;
-  } else {
+  // `cover` kutuyu doldurur (taşan kırpılır), `contain` görseli kırpmadan kutuya sığdırır.
+  const wider = imageRatio > boxRatio;
+  const matchWidth = item.fit === "contain" ? wider : !wider;
+  if (matchWidth) {
     drawW = boxW;
     drawH = boxW / imageRatio;
+  } else {
+    drawH = boxH;
+    drawW = boxH * imageRatio;
   }
   let dx = boxX - (drawW - boxW) * (item.focusX / 100);
   let dy = boxY - (drawH - boxH) * (item.focusY / 100);
@@ -68,6 +80,7 @@ function drawImage(ctx: CanvasRenderingContext2D, image: HTMLImageElement, item:
   ctx.beginPath();
   ctx.rect(boxX, boxY, boxW, boxH);
   ctx.clip();
+  ctx.globalAlpha = item.opacity;
   ctx.drawImage(image, dx, dy, drawW, drawH);
   ctx.restore();
 }
@@ -122,29 +135,64 @@ export async function downloadSlide(slide: SlideDesign, filename: string) {
   link.click();
 }
 
-/** Yüklenen fotoğrafı kayda sığacak bir JPEG'e çevirir. */
-export async function readDesignImage(file: Blob) {
+const MAX_IMAGE_DATA = 480_000;
+
+/** Görselde saydam piksel var mı? (Logolar gibi PNG'lerde saydamlık korunur.) */
+function hasTransparency(ctx: CanvasRenderingContext2D, width: number, height: number) {
+  const { data } = ctx.getImageData(0, 0, width, height);
+  for (let index = 3; index < data.length; index += 16) {
+    if (data[index] < 250) return true;
+  }
+  return false;
+}
+
+/**
+ * Yüklenen görseli kayda sığacak boyuta getirir: saydamlığı olan görseller (logo gibi) PNG,
+ * diğerleri JPEG olur. Sonuç en fazla yaklaşık 480.000 karakterlik bir data URL'dir.
+ */
+export function readDesignImage(file: Blob) {
+  return prepareImage(file, 1280, MAX_IMAGE_DATA);
+}
+
+/** Görsel havuzuna yüklenecek, daha yüksek çözünürlüklü kopya (en fazla ~2,5 MB data URL). */
+export function readPoolImage(file: Blob) {
+  return prepareImage(file, 1600, 2_500_000);
+}
+
+async function prepareImage(file: Blob, startSide: number, maxData: number) {
   if (!file.type.startsWith("image/")) throw new Error("Yalnızca görsel yükleyebilirsin.");
   const bitmap = await createImageBitmap(file).catch(() => null);
   if (!bitmap) throw new Error("Bu görsel okunamadı. JPG veya PNG dene.");
 
   try {
-    let maxSide = 1280;
+    let maxSide = startSide;
     let quality = 0.82;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    let transparent: boolean | null = null;
+    for (let attempt = 0; attempt < 8; attempt++) {
       const fitted = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(bitmap.width * fitted));
       canvas.height = Math.max(1, Math.round(bitmap.height * fitted));
-      const ctx = canvas.getContext("2d");
+      const ctx: CanvasRenderingContext2D | null = canvas.getContext("2d", {
+        willReadFrequently: transparent === null,
+      });
       if (!ctx) throw new Error("Görsel hazırlanamadı.");
       ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      if (transparent === null)
+        transparent = file.type !== "image/jpeg" && hasTransparency(ctx, canvas.width, canvas.height);
+
+      if (transparent) {
+        const data = canvas.toDataURL("image/png");
+        if (data.length <= maxData) return data;
+        maxSide = Math.round(maxSide * 0.8);
+        continue;
+      }
       const data = canvas.toDataURL("image/jpeg", quality);
-      if (data.length <= 480_000) return data;
+      if (data.length <= maxData) return data;
       quality -= 0.1;
       maxSide = Math.round(maxSide * 0.75);
     }
-    throw new Error("Fotoğraf çok büyük. Daha küçük bir görsel dene.");
+    throw new Error("Görsel çok büyük. Daha küçük bir görsel dene.");
   } finally {
     bitmap.close();
   }

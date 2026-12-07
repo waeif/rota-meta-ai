@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { cn } from "@/lib/cn";
 import {
+  asBackground,
   canvasSizes,
   createImageElement,
   createSlide,
@@ -21,8 +22,10 @@ import {
 import type { PostFormat } from "@/lib/posts/types";
 import { buttonStyles } from "@/components/ui/button";
 import { inputStyles } from "@/components/ui/field";
+import { Icon } from "@/components/ui/icon";
 import { DesignStage } from "./design-stage";
 import { downloadSlide, readDesignImage } from "./download-slide";
+import { PoolImagePicker } from "./pool-image-picker";
 import { StockImagePicker } from "./stock-image-picker";
 
 const swatches = ["#F7F4EF", "#FFFFFF", "#EFE6DB", "#D9C7B5", "#8B654A", "#4B382D", "#1F1A17"];
@@ -58,15 +61,21 @@ function parseTemplates(raw: string): SavedTemplate[] {
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((item) => {
-      if (!item || typeof item !== "object") return [];
-      const record = item as { id?: unknown; name?: unknown; slide?: unknown };
-      const name = typeof record.name === "string" ? record.name.trim().slice(0, 40) : "";
-      const id = typeof record.id === "string" ? record.id : "";
-      const slide = parseStoredSlides([record.slide])[0];
-      if (!name || !id || !slide) return [];
-      return [{ id, name, slide }];
-    }).slice(0, 8);
+    return parsed
+      .flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const record = item as {
+          id?: unknown;
+          name?: unknown;
+          slide?: unknown;
+        };
+        const name = typeof record.name === "string" ? record.name.trim().slice(0, 40) : "";
+        const id = typeof record.id === "string" ? record.id : "";
+        const slide = parseStoredSlides([record.slide])[0];
+        if (!name || !id || !slide) return [];
+        return [{ id, name, slide }];
+      })
+      .slice(0, 8);
   } catch {
     return [];
   }
@@ -169,9 +178,14 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
   const [exporting, setExporting] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [stockTarget, setStockTarget] = useState<"replace" | "add" | null>(null);
+  const [poolTarget, setPoolTarget] = useState<"replace" | "add" | "background" | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef(false);
-  const templateRaw = useSyncExternalStore(subscribeTemplates, () => templateSnapshot, () => "[]");
+  const templateRaw = useSyncExternalStore(
+    subscribeTemplates,
+    () => templateSnapshot,
+    () => "[]",
+  );
   const savedTemplates = useMemo(() => parseTemplates(templateRaw), [templateRaw]);
 
   const currentIndex = Math.min(index, slides.length - 1);
@@ -230,7 +244,13 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
 
   function addStockImage(src: string, credit: string) {
     if (stockTarget === "replace" && selected?.kind === "image") {
-      patchElement(selected.id, { src, scale: 1, focusX: 50, focusY: 50, credit });
+      patchElement(selected.id, {
+        src,
+        scale: 1,
+        focusX: 50,
+        focusY: 50,
+        credit,
+      });
       setMessage(null);
     } else {
       addElement(createImageElement(src, credit));
@@ -240,6 +260,47 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
       onCredit?.(credit);
       setMessage("Görsel eklendi. Lisans gereği atıf açıklama metninin sonuna eklendi; silme.");
     }
+  }
+
+  function addPoolImage(src: string) {
+    const target = poolTarget;
+    setPoolTarget(null);
+    setMessage(null);
+    if (target === "replace" && selected?.kind === "image") {
+      patchElement(selected.id, {
+        src,
+        scale: 1,
+        focusX: 50,
+        focusY: 50,
+        credit: "",
+      });
+      return;
+    }
+    if (slide.elements.length >= 12) {
+      setMessage("Bir slaytta en fazla 12 öğe olabilir.");
+      return;
+    }
+    const element = createImageElement(src);
+    if (target === "background") {
+      updateSlide((item) =>
+        asBackground(
+          {
+            ...item,
+            elements: [...item.elements, { ...element, fit: "contain" }],
+          },
+          element.id,
+        ),
+      );
+      setSelectedId(element.id);
+      setMessage("Görsel yarı saydam arka plan yapıldı. Saydamlığı sağdaki ayardan değiştirebilirsin.");
+      return;
+    }
+    addElement(element);
+  }
+
+  function makeBackground(id: string) {
+    updateSlide((item) => asBackground(item, id));
+    setMessage("Görsel tüm slayta yayıldı ve en arkaya alındı.");
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
@@ -270,7 +331,11 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
     const next: SavedTemplate = {
       id: crypto.randomUUID(),
       name,
-      slide: describeSlide({ size: slide.size, background: slide.background, elements }),
+      slide: describeSlide({
+        size: slide.size,
+        background: slide.background,
+        elements,
+      }),
     };
     const all = [next, ...savedTemplates].slice(0, 8);
     try {
@@ -417,7 +482,11 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
             type="button"
             onClick={() => void exportPng()}
             disabled={exporting}
-            className={buttonStyles({ variant: "secondary", size: "sm", className: "mt-3" })}
+            className={buttonStyles({
+              variant: "secondary",
+              size: "sm",
+              className: "mt-3",
+            })}
           >
             {exporting ? "Hazırlanıyor…" : "Slaytı PNG indir"}
           </button>
@@ -457,7 +526,11 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
               <p className="text-xs font-medium text-ink">{textRoleLabels[selected.role]}</p>
               <textarea
                 value={selected.text}
-                onChange={(event) => patchElement(selected.id, { text: event.target.value.slice(0, 400) })}
+                onChange={(event) =>
+                  patchElement(selected.id, {
+                    text: event.target.value.slice(0, 400),
+                  })
+                }
                 rows={3}
                 className={cn(inputStyles, "resize-y leading-relaxed")}
               />
@@ -466,7 +539,10 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
                 <ColorChoices value={selected.color} onChange={(color) => patchElement(selected.id, { color })} />
               </div>
               <div className="flex gap-2">
-                <Pill active={selected.font === "display"} onClick={() => patchElement(selected.id, { font: "display" })}>
+                <Pill
+                  active={selected.font === "display"}
+                  onClick={() => patchElement(selected.id, { font: "display" })}
+                >
                   Serif
                 </Pill>
                 <Pill active={selected.font === "sans"} onClick={() => patchElement(selected.id, { font: "sans" })}>
@@ -486,7 +562,10 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
                 <Pill active={selected.align === "left"} onClick={() => patchElement(selected.id, { align: "left" })}>
                   Sola
                 </Pill>
-                <Pill active={selected.align === "center"} onClick={() => patchElement(selected.id, { align: "center" })}>
+                <Pill
+                  active={selected.align === "center"}
+                  onClick={() => patchElement(selected.id, { align: "center" })}
+                >
                   Ortaya
                 </Pill>
               </div>
@@ -496,6 +575,31 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
           {selected?.kind === "image" && (
             <div className="space-y-3 border-t border-line pt-3">
               <p className="text-xs font-medium text-ink">Fotoğraf</p>
+              <Slider
+                label="Görünürlük"
+                min={5}
+                max={100}
+                step={1}
+                value={Math.round(selected.opacity * 100)}
+                suffix={`%${Math.round(selected.opacity * 100)}`}
+                onChange={(value) => patchElement(selected.id, { opacity: value / 100 })}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Pill active={selected.fit === "cover"} onClick={() => patchElement(selected.id, { fit: "cover" })}>
+                  Doldur
+                </Pill>
+                <Pill active={selected.fit === "contain"} onClick={() => patchElement(selected.id, { fit: "contain" })}>
+                  Sığdır
+                </Pill>
+              </div>
+              <button
+                type="button"
+                onClick={() => makeBackground(selected.id)}
+                className={buttonStyles({ variant: "secondary", size: "sm" })}
+              >
+                <Icon name="layers" className="size-3.5" />
+                Arka plan yap
+              </button>
               <Slider
                 label="Fotoğraf ölçeği"
                 min={1}
@@ -535,10 +639,23 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
               </button>
               <button
                 type="button"
-                onClick={() => setStockTarget("replace")}
+                onClick={() => {
+                  setPoolTarget(null);
+                  setStockTarget("replace");
+                }}
                 className={buttonStyles({ variant: "secondary", size: "sm" })}
               >
                 Stok görsel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStockTarget(null);
+                  setPoolTarget("replace");
+                }}
+                className={buttonStyles({ variant: "secondary", size: "sm" })}
+              >
+                Kulüp görseli
               </button>
               {selected.credit && <p className="text-[11px] leading-relaxed text-muted">{selected.credit}</p>}
             </div>
@@ -548,7 +665,10 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
             <button
               type="button"
               onClick={() => {
-                updateSlide((item) => ({ ...item, elements: item.elements.filter((element) => element.id !== selected.id) }));
+                updateSlide((item) => ({
+                  ...item,
+                  elements: item.elements.filter((element) => element.id !== selected.id),
+                }));
                 setSelectedId(null);
               }}
               className={buttonStyles({ variant: "ghost", size: "sm" })}
@@ -582,10 +702,33 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
               </button>
               <button
                 type="button"
-                onClick={() => setStockTarget("add")}
+                onClick={() => {
+                  setPoolTarget(null);
+                  setStockTarget("add");
+                }}
                 className={buttonStyles({ variant: "secondary", size: "sm" })}
               >
                 Stok görsel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStockTarget(null);
+                  setPoolTarget("add");
+                }}
+                className={buttonStyles({ variant: "secondary", size: "sm" })}
+              >
+                Kulüp görseli
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStockTarget(null);
+                  setPoolTarget("background");
+                }}
+                className={buttonStyles({ variant: "secondary", size: "sm" })}
+              >
+                Arka plan görseli
               </button>
             </div>
           </div>
@@ -593,6 +736,7 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onCredi
       </div>
 
       {stockTarget && <StockImagePicker onPick={addStockImage} onClose={() => setStockTarget(null)} />}
+      {poolTarget && <PoolImagePicker onPick={addPoolImage} onClose={() => setPoolTarget(null)} />}
 
       {message && (
         <p role="status" className="rounded-lg border border-line bg-subtle px-3 py-2 text-sm text-ink">

@@ -5,18 +5,16 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { cn } from "@/lib/cn";
 import { canvasSizes, type DesignElement, type SlideDesign } from "@/lib/posts/design";
 
-type Drag =
-  | {
-      id: string;
-      mode: "move" | "resize";
-      px: number;
-      py: number;
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-    }
-  | null;
+type Drag = {
+  id: string;
+  mode: "move" | "resize";
+  px: number;
+  py: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+} | null;
 
 type DesignStageProps = {
   slide: SlideDesign;
@@ -29,10 +27,19 @@ type DesignStageProps = {
 };
 
 function fontFamily(font: DesignElement["font"]) {
-  return font === "display" ? "var(--font-newsreader), Georgia, serif" : "var(--font-geist-sans), system-ui, sans-serif";
+  return font === "display"
+    ? "var(--font-newsreader), Georgia, serif"
+    : "var(--font-geist-sans), system-ui, sans-serif";
 }
 
-export function DesignStage({ slide, fill = false, interactive = false, selectedId, onSelect, onChangeElement }: DesignStageProps) {
+export function DesignStage({
+  slide,
+  fill = false,
+  interactive = false,
+  selectedId,
+  onSelect,
+  onChangeElement,
+}: DesignStageProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag>(null);
   const [boxWidth, setBoxWidth] = useState(0);
@@ -56,7 +63,16 @@ export function DesignStage({ slide, fill = false, interactive = false, selected
     event.stopPropagation();
     event.preventDefault();
     onSelect?.(item.id);
-    dragRef.current = { id: item.id, mode, px: event.clientX, py: event.clientY, x: item.x, y: item.y, w: item.w, h: item.h };
+    dragRef.current = {
+      id: item.id,
+      mode,
+      px: event.clientX,
+      py: event.clientY,
+      x: item.x,
+      y: item.y,
+      w: item.w,
+      h: item.h,
+    };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
@@ -107,7 +123,10 @@ export function DesignStage({ slide, fill = false, interactive = false, selected
       style={
         fill
           ? undefined
-          : { width: `min(100%, calc(680px * ${ratio}))`, aspectRatio: `${size.width} / ${size.height}` }
+          : {
+              width: `min(100%, calc(680px * ${ratio}))`,
+              aspectRatio: `${size.width} / ${size.height}`,
+            }
       }
     >
       <div className="absolute inset-0" style={{ background: slide.background }} />
@@ -117,7 +136,12 @@ export function DesignStage({ slide, fill = false, interactive = false, selected
           <div
             key={item.id}
             className={cn("absolute", interactive && "cursor-move")}
-            style={{ left: `${item.x}%`, top: `${item.y}%`, width: `${item.w}%`, height: `${item.h}%` }}
+            style={{
+              left: `${item.x}%`,
+              top: `${item.y}%`,
+              width: `${item.w}%`,
+              height: `${item.h}%`,
+            }}
             onPointerDown={(event) => begin(event, item, "move")}
             onPointerMove={move}
             onPointerUp={end}
@@ -134,8 +158,15 @@ export function DesignStage({ slide, fill = false, interactive = false, selected
                     fill
                     unoptimized
                     draggable={false}
-                    className="pointer-events-none select-none object-cover"
-                    style={{ objectPosition: `${item.focusX}% ${item.focusY}%`, transform: `scale(${item.scale})` }}
+                    className={cn(
+                      "pointer-events-none select-none",
+                      item.fit === "contain" ? "object-contain" : "object-cover",
+                    )}
+                    style={{
+                      objectPosition: `${item.focusX}% ${item.focusY}%`,
+                      transform: `scale(${item.scale})`,
+                      opacity: item.opacity,
+                    }}
                   />
                 ) : (
                   <div className="grid size-full place-items-center bg-[#d9c7b5] px-3 text-center text-[11px] text-[#4b382d]">
