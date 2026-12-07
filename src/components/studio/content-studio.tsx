@@ -14,6 +14,7 @@ import { Field, inputStyles } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { HashtagEditor } from "@/components/posts/hashtag-editor";
 import { InstagramPreview } from "@/components/posts/instagram-preview";
+import { CarouselGenerator, type GeneratedCarousel } from "./carousel-generator";
 import { DesignEditor } from "./design-editor";
 
 function SectionTitle({ step, title, description }: { step: number; title: string; description: string }) {
@@ -32,7 +33,14 @@ function SectionTitle({ step, title, description }: { step: number; title: strin
 
 type Notice = { tone: "success" | "info"; text: string; link?: boolean; undo?: boolean };
 
-type Snapshot = { title: string; caption: string; hashtags: string[]; slides: SlideDesign[] };
+type Snapshot = {
+  title: string;
+  caption: string;
+  hashtags: string[];
+  slides: SlideDesign[];
+  format: PostFormat;
+  slideIndex: number;
+};
 
 /** Açıklamadaki "Görsel:" atıf satırlarını korumak için ayırır. */
 function creditLines(caption: string) {
@@ -57,13 +65,25 @@ function withHeadings(slides: SlideDesign[], heading: string, detail: string) {
   });
 }
 
-type StudioProps = { sourceNews?: NewsItem; defaultHashtags?: string[] };
+type StudioProps = {
+  sourceNews?: NewsItem;
+  /** Kaynak beslemede haberin tam metnini veriyorsa `true`; yapay zekâ daha ayrıntılı içerik üretebilir. */
+  sourceHasFullText?: boolean;
+  defaultHashtags?: string[];
+};
 
-export function ContentStudio({ sourceNews, defaultHashtags = [] }: StudioProps) {
-  return <StudioEditor key={sourceNews?.id ?? "yeni"} sourceNews={sourceNews} defaultHashtags={defaultHashtags} />;
+export function ContentStudio({ sourceNews, sourceHasFullText = false, defaultHashtags = [] }: StudioProps) {
+  return (
+    <StudioEditor
+      key={sourceNews?.id ?? "yeni"}
+      sourceNews={sourceNews}
+      sourceHasFullText={sourceHasFullText}
+      defaultHashtags={defaultHashtags}
+    />
+  );
 }
 
-function StudioEditor({ sourceNews, defaultHashtags = [] }: StudioProps) {
+function StudioEditor({ sourceNews, sourceHasFullText = false, defaultHashtags = [] }: StudioProps) {
   const [title, setTitle] = useState(sourceNews?.title ?? "");
   const [caption, setCaption] = useState(sourceNews ? `${sourceNews.summary}\n\nKaynak: ${sourceNews.source}` : "");
   const [hashtags, setHashtags] = useState<string[]>(() =>
@@ -150,7 +170,25 @@ function StudioEditor({ sourceNews, defaultHashtags = [] }: StudioProps) {
   }
 
   function remember() {
-    setUndo({ title, caption, hashtags, slides });
+    setUndo({ title, caption, hashtags, slides, format, slideIndex });
+  }
+
+  function applyCarousel(result: GeneratedCarousel) {
+    remember();
+    const credits = creditLines(caption);
+    const sourceLine = sourceNews ? `Kaynak: ${sourceNews.source}` : "";
+    setFormat("carousel");
+    setSlides(result.slides);
+    setSlideIndex(0);
+    setTitle(result.plan.title || title);
+    setCaption([result.plan.caption, sourceLine, ...credits].filter(Boolean).join("\n\n").slice(0, CAPTION_LIMIT));
+    setHashtags((current) => Array.from(new Set([...current, ...result.plan.hashtags])).slice(0, HASHTAG_LIMIT));
+    setErrors([]);
+    setNotice({
+      tone: "info",
+      text: `Yapay zekâ ${result.slides.length} slaytlık bir carousel hazırladı. Slaytları ve metni kontrol et; hiçbir içerik onaysız yayınlanmaz.`,
+      undo: true,
+    });
   }
 
   function applyDraft(draft: AiDraft) {
@@ -208,6 +246,8 @@ function StudioEditor({ sourceNews, defaultHashtags = [] }: StudioProps) {
     setCaption(undo.caption);
     setHashtags(undo.hashtags);
     setSlides(undo.slides);
+    setFormat(undo.format);
+    setSlideIndex(Math.min(undo.slideIndex, undo.slides.length - 1));
     setUndo(null);
     setNotice({ tone: "info", text: "Yapay zekâdan önceki hâline döndü." });
   }
@@ -237,6 +277,16 @@ function StudioEditor({ sourceNews, defaultHashtags = [] }: StudioProps) {
                 <Icon name="external-link" className="size-3" />
               </a>
             </div>
+          )}
+
+          {sourceNews && (
+            <CarouselGenerator
+              newsId={sourceNews.id}
+              sourceName={sourceNews.source}
+              fullText={sourceHasFullText}
+              defaultSize={slides[0]?.size ?? "dikey"}
+              onGenerated={applyCarousel}
+            />
           )}
 
           <DesignEditor

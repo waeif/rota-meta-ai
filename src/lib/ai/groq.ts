@@ -35,7 +35,14 @@ function modelName() {
 }
 
 function request(method: "GET" | "POST", path: string, key: string, body?: string, timeoutMs?: number) {
-  return httpsRequest({ origin: API_ORIGIN, method, path, headers: { Authorization: `Bearer ${key}` }, body, timeoutMs });
+  return httpsRequest({
+    origin: API_ORIGIN,
+    method,
+    path,
+    headers: { Authorization: `Bearer ${key}` },
+    body,
+    timeoutMs,
+  });
 }
 
 function rank(name: string) {
@@ -55,7 +62,8 @@ async function discoverModel(key: string) {
   const names = models.flatMap((model) => {
     if (!isRecord(model) || typeof model.id !== "string" || model.active === false) return [];
     const id = model.id;
-    if (!MODEL_PATTERN.test(id) || /(whisper|tts|guard|embed|vision|playai|orpheus|compound|safeguard)/i.test(id)) return [];
+    if (!MODEL_PATTERN.test(id) || /(whisper|tts|guard|embed|vision|playai|orpheus|compound|safeguard)/i.test(id))
+      return [];
     return [id];
   });
   names.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
@@ -64,15 +72,34 @@ async function discoverModel(key: string) {
   return names[0] ?? null;
 }
 
+/** Groq'un sınır mesajından bekleme süresini ve sınır türünü okur ("try again in 7.5s", "tokens per minute"). */
+function limitHint(detail: string) {
+  const wait = detail.match(/try again in\s+(?:(\d+)m)?\s*([\d.]+)s/i);
+  const seconds = wait ? Math.ceil(Number(wait[1] ?? 0) * 60 + Number(wait[2])) : null;
+  const daily = /per day|\bTPD\b|\bRPD\b/i.test(detail);
+  if (daily)
+    return " Günlük ücretsiz sınır doldu; yarın tekrar dene veya .env.local'de GROQ_MODEL ile başka bir model seç.";
+  return seconds ? ` Yaklaşık ${seconds} saniye sonra tekrar dene.` : " Birkaç dakika sonra tekrar dene.";
+}
+
 function statusError(status: number, detail: string) {
-  if (status === 429) return new AiError("Groq'un ücretsiz kullanım sınırı doldu. Birkaç dakika sonra tekrar dene.", true);
-  if (status === 401) return new AiError("Groq anahtarı geçersiz. .env.local içindeki GROQ_API_KEY değerini kontrol et.", true);
+  if (status === 429) return new AiError(`Groq'un ücretsiz kullanım sınırı doldu.${limitHint(detail)}`, true);
+  // Tek istek dakikalık token sınırından büyükse Groq 413 döner; yedek sağlayıcı denenebilir.
+  if (status === 413 && /rate_limit|tokens per minute|TPM/i.test(detail)) {
+    return new AiError("İstek Groq'un ücretsiz katmanı için fazla uzun. Biraz sonra tekrar dene.", true);
+  }
+  if (status === 401)
+    return new AiError("Groq anahtarı geçersiz. .env.local içindeki GROQ_API_KEY değerini kontrol et.", true);
   if (status === 403) return new AiError("Groq anahtarının bu modele erişim izni yok.", true);
   if (status === 404 || /model_not_found|does not exist|decommissioned/i.test(detail)) {
     const hint = availableModels.length > 0 ? ` Erişilebilen modeller: ${availableModels.join(", ")}.` : discoveryNote;
-    return new AiError(`Groq "${modelName()}" modeli bulunamadı. .env.local içinde GROQ_MODEL ile güncel bir model adı ver.${hint}`, true);
+    return new AiError(
+      `Groq "${modelName()}" modeli bulunamadı. .env.local içinde GROQ_MODEL ile güncel bir model adı ver.${hint}`,
+      true,
+    );
   }
-  if (status === 400 || status === 413) return new AiError("Yapay zekâ isteği kabul etmedi. Metni kısaltıp tekrar dene.");
+  if (status === 400 || status === 413)
+    return new AiError("Yapay zekâ isteği kabul etmedi. Metni kısaltıp tekrar dene.");
   return new AiError("Groq şu an yanıt vermiyor. Biraz sonra tekrar dene.", true);
 }
 
@@ -86,10 +113,13 @@ async function callModel(key: string, model: string, options: Required<GenerateO
     ],
     temperature: options.temperature,
     max_completion_tokens: options.maxOutputTokens,
+    ...(options.json ? { response_format: { type: "json_object" } } : {}),
   });
   try {
     const response = await request("POST", "/openai/v1/chat/completions", key, body);
-    console.info(`[yapay zekâ] Groq ${model} → HTTP ${response.status}, ${Math.round((Date.now() - started) / 1000)} sn`);
+    console.info(
+      `[yapay zekâ] Groq ${model} → HTTP ${response.status}, ${Math.round((Date.now() - started) / 1000)} sn`,
+    );
     return response;
   } catch (error) {
     if (error instanceof AiError && error.message.includes("zamanında")) {
@@ -116,6 +146,11 @@ export async function groqText(options: Required<GenerateOptions>) {
     if (!found || found === modelName()) throw statusError(404, "");
     discoveredModel = found;
     response = await callModel(key, found, options);
+  }
+
+  // JSON modu bu modelde desteklenmiyorsa ya da model geçersiz JSON ürettiyse bir kez normal istek at.
+  if (options.json && response.status === 400) {
+    response = await callModel(key, modelName(), { ...options, json: false });
   }
 
   if (response.status < 200 || response.status >= 300) throw statusError(response.status, response.text.slice(0, 500));

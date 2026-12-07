@@ -11,7 +11,14 @@ import { AiError, aiErrorMessage, isRecord, type GenerateOptions } from "./http"
 
 export { AiError, aiErrorMessage };
 
-type Provider = { name: string; configured: () => boolean; text: (options: Required<GenerateOptions>) => Promise<string> };
+/** Yanıt geldi ama beklenen JSON biçiminde değil (yeniden denemeye uygun). */
+export class AiFormatError extends AiError {}
+
+type Provider = {
+  name: string;
+  configured: () => boolean;
+  text: (options: Required<GenerateOptions>) => Promise<string>;
+};
 
 const groq: Provider = { name: "Groq", configured: groqConfigured, text: groqText };
 const gemini: Provider = { name: "Gemini", configured: geminiConfigured, text: geminiText };
@@ -26,7 +33,13 @@ export function aiConfigured() {
 }
 
 /** Seçili sağlayıcıya istek atar; geçici sorunlarda yedek sağlayıcıyı dener. */
-export async function generateText({ system, prompt, temperature = 0.7, maxOutputTokens = 4096 }: GenerateOptions) {
+export async function generateText({
+  system,
+  prompt,
+  temperature = 0.7,
+  maxOutputTokens = 4096,
+  json = false,
+}: GenerateOptions) {
   const available = providers();
   if (available.length === 0) {
     throw new AiError(
@@ -34,19 +47,25 @@ export async function generateText({ system, prompt, temperature = 0.7, maxOutpu
     );
   }
 
-  const options = { system, prompt, temperature, maxOutputTokens };
-  let firstError: unknown;
+  const options = { system, prompt, temperature, maxOutputTokens, json };
+  const failures: { name: string; error: unknown }[] = [];
   for (const provider of available) {
     try {
       return await provider.text(options);
     } catch (error) {
-      firstError ??= error;
+      failures.push({ name: provider.name, error });
       const canFallBack = error instanceof AiError ? error.retryable : true;
       if (!canFallBack) throw error;
       console.error(`[yapay zekâ] ${provider.name} başarısız: ${aiErrorMessage(error)}`);
     }
   }
-  throw firstError;
+  if (failures.length > 1) {
+    // Hepsi başarısız: kullanıcı yedeğin neden çalışmadığını da görsün.
+    const [first, ...rest] = failures;
+    const others = rest.map((item) => `Yedek ${item.name}: ${aiErrorMessage(item.error)}`).join(" ");
+    throw new AiError(`${aiErrorMessage(first.error)} ${others}`, true);
+  }
+  throw failures[0]?.error;
 }
 
 /** Yanıttaki ilk JSON nesnesini ayrıştırır; alanları çağıran doğrular. */
@@ -55,12 +74,12 @@ export async function generateJson(options: GenerateOptions): Promise<Record<str
   const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
-  if (start === -1 || end <= start) throw new AiError("Yapay zekâ beklenen biçimde yanıt vermedi. Tekrar dene.");
+  if (start === -1 || end <= start) throw new AiFormatError("Yapay zekâ beklenen biçimde yanıt vermedi. Tekrar dene.");
   try {
     const parsed = JSON.parse(cleaned.slice(start, end + 1)) as unknown;
     if (!isRecord(parsed)) throw new Error("nesne değil");
     return parsed;
   } catch {
-    throw new AiError("Yapay zekâ beklenen biçimde yanıt vermedi. Tekrar dene.");
+    throw new AiFormatError("Yapay zekâ beklenen biçimde yanıt vermedi. Tekrar dene.");
   }
 }

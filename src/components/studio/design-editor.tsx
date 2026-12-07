@@ -81,7 +81,24 @@ function parseTemplates(raw: string): SavedTemplate[] {
   }
 }
 
+/** Carousel düzeninin yardımcı öğeleri (bkz. carousel-layout.ts) listede kendi adlarıyla görünür. */
+const namedElements: Record<string, string> = {
+  perde: "Okunurluk perdesi",
+  serit: "Vurgu şeridi",
+  "vurgu-cizgi": "Vurgu çizgisi",
+  "kulup-logo": "Kulüp logosu",
+  "kurum-logo": "Üniversite logosu",
+  konu: "Konu etiketi",
+  sayfa: "Sayfa numarası",
+  kaynak: "Kaynak",
+  numara: "Numara",
+  vurgu: "Öne çıkan bilgi",
+  tirnak: "Tırnak işareti",
+};
+
 function elementLabel(element: DesignElement) {
+  const named = namedElements[element.id];
+  if (named) return named;
   return element.kind === "image" ? "Fotoğraf" : textRoleLabels[element.role];
 }
 
@@ -700,7 +717,7 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onForma
                       active ? "bg-accent text-white" : "text-ink hover:bg-subtle",
                     )}
                   >
-                    {isBackground(element) ? "Arka plan görseli" : elementLabel(element)}
+                    {isBackground(element) && !namedElements[element.id] ? "Arka plan görseli" : elementLabel(element)}
                   </button>
                 );
               })}
@@ -711,7 +728,7 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onForma
             <div className="space-y-3 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-ink">
-                  {isBackground(selected) ? "Arka plan görseli" : elementLabel(selected)}
+                  {isBackground(selected) && !namedElements[selected.id] ? "Arka plan görseli" : elementLabel(selected)}
                 </p>
                 <button
                   type="button"

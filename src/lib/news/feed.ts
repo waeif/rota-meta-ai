@@ -6,6 +6,10 @@ const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 3 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 const SUMMARY_LENGTH = 500;
+/** Beslemedeki tam metin için üst sınır (veritabanındaki sınırla aynı). */
+export const CONTENT_LENGTH = 6000;
+/** Bundan kısa "tam metin" özetten farksız sayılır ve saklanmaz. */
+const MIN_CONTENT_GAIN = 200;
 const COMMON_FEED_PATHS = ["/feed", "/feed/", "/rss", "/rss.xml", "/atom.xml"];
 
 export type FeedItem = {
@@ -13,6 +17,8 @@ export type FeedItem = {
   link: string;
   publishedAt: string | null;
   summary: string;
+  /** Yayıncı beslemede tam metni veriyorsa paragrafları korunmuş düz metin; yoksa boş. */
+  content: string;
 };
 
 export type ResolvedFeed = {
@@ -204,10 +210,45 @@ function decodeEntities(text: string) {
 function toPlainText(raw: string) {
   const unwrapped = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
   const html = /&lt;\/?[a-z]/i.test(unwrapped) ? decodeEntities(unwrapped) : unwrapped;
-  const withoutTags = html
-    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<[^>]+>/g, " ");
+  const withoutTags = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ");
   return decodeEntities(withoutTags).replace(/\s+/g, " ").trim();
+}
+
+/** HTML'i paragrafları koruyarak düz metne çevirir (yapay zekâ girdisi için). */
+function toParagraphText(raw: string) {
+  const unwrapped = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
+  const html = /&lt;\/?[a-z]/i.test(unwrapped) ? decodeEntities(unwrapped) : unwrapped;
+  const text = html
+    .replace(/<(script|style|figure|figcaption|iframe|noscript)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|h[1-6]|li|blockquote|tr)>/gi, "\n\n")
+    .replace(/<[^>]+>/g, " ");
+  return (
+    decodeEntities(text)
+      .split(/\n{2,}/)
+      .map((paragraph) => paragraph.replace(/\s+/g, " ").trim())
+      // WordPress'in "Yazı ilk olarak … sitesinde yayınlandı" gibi besleme notlarını at.
+      .filter(
+        (paragraph) =>
+          paragraph &&
+          !(paragraph.length < 200 && /(appeared first on|ilk olarak .* (sitesinde|yayınlandı))/i.test(paragraph)),
+      )
+      .join("\n\n")
+  );
+}
+
+function fullContent(block: string, summary: string) {
+  for (const name of ["content:encoded", "content"]) {
+    const match = block.match(new RegExp(`<${escapeTag(name)}(?:\\s[^>]*)?>([\\s\\S]*?)</${escapeTag(name)}>`, "i"));
+    if (!match) continue;
+    const text = toParagraphText(match[1]);
+    if (text.length < summary.length + MIN_CONTENT_GAIN) continue;
+    if (text.length <= CONTENT_LENGTH) return text;
+    const cut = text.slice(0, CONTENT_LENGTH);
+    const end = Math.max(cut.lastIndexOf("\n\n"), cut.lastIndexOf(". "));
+    return (end > CONTENT_LENGTH * 0.6 ? cut.slice(0, end + 1) : cut).trim();
+  }
+  return "";
 }
 
 function escapeTag(name: string) {
@@ -275,6 +316,7 @@ export function parseFeed(xml: string, base: URL): FeedItem[] {
       link,
       publishedAt: parseDate(tagContent(block, "pubDate", "published", "updated", "dc:date")),
       summary: summary.length > SUMMARY_LENGTH ? `${summary.slice(0, SUMMARY_LENGTH - 1).trimEnd()}…` : summary,
+      content: fullContent(block, summary.slice(0, SUMMARY_LENGTH)),
     });
   }
   return items;

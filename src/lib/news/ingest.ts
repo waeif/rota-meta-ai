@@ -15,6 +15,27 @@ export type IngestResult = {
 
 type SourceRow = { id: string; name: string; feed_url: string; category: string };
 
+type AdminClient = ReturnType<typeof createAdminClient>;
+
+/** Daha önce tam metni olmadan kaydedilmiş haberlere, beslemede artık varsa tam metni ekler. */
+async function backfillContent(supabase: AdminClient, rows: { link: string; content: string }[]) {
+  const withContent = rows.filter((row) => row.content);
+  if (withContent.length === 0) return;
+  const { data } = await supabase
+    .from("news_items")
+    .select("link")
+    .in(
+      "link",
+      withContent.map((row) => row.link),
+    )
+    .eq("content", "")
+    .returns<{ link: string }[]>();
+  for (const { link } of data ?? []) {
+    const row = withContent.find((item) => item.link === link);
+    if (row) await supabase.from("news_items").update({ content: row.content }).eq("link", link).eq("content", "");
+  }
+}
+
 async function ingestSource(source: SourceRow) {
   const supabase = createAdminClient();
   const fetchedAt = new Date().toISOString();
@@ -45,16 +66,35 @@ async function ingestSource(source: SourceRow) {
       title: item.title,
       link: item.link,
       summary: item.summary,
+      content: item.content,
       published_at: item.publishedAt,
     }));
 
-  const { data, error } = await supabase
+  let result = await supabase
     .from("news_items")
     .upsert(rows, { onConflict: "link", ignoreDuplicates: true })
     .select("id");
-  if (error) return finish("Haberler veritabanına kaydedilemedi.", 0);
+  // Tam metin sütunu henüz eklenmediyse (migration çalıştırılmadıysa) eski biçimde kaydet.
+  const missingContent = result.error && (result.error.code === "42703" || result.error.code === "PGRST204");
+  if (missingContent) {
+    const legacy = rows.map((row) => ({
+      source_id: row.source_id,
+      source_name: row.source_name,
+      category: row.category,
+      title: row.title,
+      link: row.link,
+      summary: row.summary,
+      published_at: row.published_at,
+    }));
+    result = await supabase
+      .from("news_items")
+      .upsert(legacy, { onConflict: "link", ignoreDuplicates: true })
+      .select("id");
+  }
+  if (result.error) return finish("Haberler veritabanına kaydedilemedi.", 0);
+  if (!missingContent) await backfillContent(supabase, rows);
 
-  return finish(null, data?.length ?? 0);
+  return finish(null, result.data?.length ?? 0);
 }
 
 /** Tüm aktif kaynaklardan yeni haberleri çeker. Daha önce eklenmiş veya silinmiş haberler tekrar eklenmez. */

@@ -27,6 +27,8 @@ export type GenerateOptions = {
   prompt: string;
   temperature?: number;
   maxOutputTokens?: number;
+  /** Sağlayıcıdan yalnızca JSON nesnesi döndürmesini ister (desteklemiyorsa normal istek atılır). */
+  json?: boolean;
 };
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

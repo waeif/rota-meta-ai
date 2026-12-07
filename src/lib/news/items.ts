@@ -96,3 +96,20 @@ export async function getNewsItem(id: string): Promise<NewsItem | null> {
   }
   return result.data ? toNewsItem(result.data) : null;
 }
+
+/**
+ * Haberin beslemeden gelen tam metni (yalnızca yapay zekâ girdisi için; listelerde okunmaz).
+ * Kaynak tam metin vermiyorsa veya veritabanı güncellemesi çalıştırılmadıysa boş döner.
+ */
+export async function getNewsContent(id: string): Promise<string> {
+  if (!UUID_PATTERN.test(id)) return "";
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("news_items")
+    .select("content")
+    .eq("id", id)
+    .is("dismissed_at", null)
+    .maybeSingle<{ content: string | null }>();
+  if (error) return "";
+  return data?.content ?? "";
+}

@@ -103,6 +103,7 @@ function sendToModel(key: string, model: string, options: Required<GenerateOptio
   const generationConfig = {
     temperature: options.temperature,
     maxOutputTokens: options.maxOutputTokens,
+    ...(options.json ? { responseMimeType: "application/json" } : {}),
     ...(thinkingUnsupported ? {} : { thinkingConfig: { thinkingBudget: THINKING_BUDGET } }),
   };
   const body = JSON.stringify({
@@ -145,6 +146,11 @@ export async function geminiText(options: Required<GenerateOptions>) {
     if (!found || found === modelName()) throw statusError(404, "");
     discoveredModel = found;
     response = await callModel(key, found, options);
+  }
+
+  // JSON modu bu modelde desteklenmiyorsa bir kez normal istek at.
+  if (options.json && response.status === 400) {
+    response = await callModel(key, modelName(), { ...options, json: false });
   }
 
   if (response.status < 200 || response.status >= 300) throw statusError(response.status, response.text.slice(0, 500));

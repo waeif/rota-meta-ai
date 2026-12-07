@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { hasPermission } from "@/lib/auth/session";
-import { getNewsItem } from "@/lib/news/items";
+import { getNewsContent, getNewsItem } from "@/lib/news/items";
 import { getClubSettings } from "@/lib/settings/club-settings";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -13,9 +13,11 @@ export const metadata: Metadata = {
 export default async function ContentStudioPage({ searchParams }: PageProps<"/icerik-studyosu">) {
   const canCreate = await hasPermission("content.create");
   const { haber } = await searchParams;
-  const [sourceNews, settings] = await Promise.all([
-    canCreate && typeof haber === "string" ? getNewsItem(haber) : Promise.resolve(null),
+  const newsId = canCreate && typeof haber === "string" ? haber : null;
+  const [sourceNews, settings, sourceContent] = await Promise.all([
+    newsId ? getNewsItem(newsId) : Promise.resolve(null),
     getClubSettings(),
+    newsId ? getNewsContent(newsId) : Promise.resolve(""),
   ]);
 
   return (
@@ -34,7 +36,11 @@ export default async function ContentStudioPage({ searchParams }: PageProps<"/ic
           {typeof haber === "string" && !sourceNews && (
             <Card className="text-sm text-muted">Seçilen haber bulunamadı veya haber merkezinden silinmiş.</Card>
           )}
-          <ContentStudio sourceNews={sourceNews ?? undefined} defaultHashtags={settings.defaultHashtags} />
+          <ContentStudio
+            sourceNews={sourceNews ?? undefined}
+            sourceHasFullText={sourceContent.length > 0}
+            defaultHashtags={settings.defaultHashtags}
+          />
         </>
       )}
     </div>

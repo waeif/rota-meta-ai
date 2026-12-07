@@ -93,7 +93,8 @@ function colorOf(value: unknown, fallback: string) {
   return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toUpperCase() : fallback;
 }
 
-function element(input: Partial<DesignElement> & Pick<DesignElement, "id" | "kind" | "role">): DesignElement {
+/** Eksik alanları varsayılanlarla dolduran öğe oluşturucu (carousel düzeni de kullanır). */
+export function element(input: Partial<DesignElement> & Pick<DesignElement, "id" | "kind" | "role">): DesignElement {
   return {
     id: input.id,
     kind: input.kind,
@@ -397,8 +398,9 @@ function normalizeElement(value: unknown, index: number, usedIds: Set<string>): 
     role,
     x: clamp(typeof value.x === "number" ? value.x : 0, 0, 100),
     y: clamp(typeof value.y === "number" ? value.y : 0, 0, 100),
-    w: clamp(typeof value.w === "number" ? value.w : 30, 4, 100),
-    h: clamp(typeof value.h === "number" ? value.h : 12, 3, 100),
+    // İnce çizgi ve şeritler (carousel düzeni) için küçük boyutlara izin verilir.
+    w: clamp(typeof value.w === "number" ? value.w : 30, 0.5, 100),
+    h: clamp(typeof value.h === "number" ? value.h : 12, 0.5, 100),
     text: clip(typeof value.text === "string" ? value.text : "", MAX_TEXT),
     color: colorOf(value.color, "#4B382D"),
     font: value.font === "sans" ? "sans" : "display",

@@ -154,6 +154,47 @@ export function readDesignImage(file: Blob) {
   return prepareImage(file, 1280, MAX_IMAGE_DATA);
 }
 
+/**
+ * Carousel'de her slayta eklenecek kulüp logosu: küçük tutulur (en fazla 360 px, ~120 KB),
+ * çünkü aynı görsel her slaytta yeniden kaydedilir.
+ */
+export async function readLogoImage(source: Blob | string) {
+  if (typeof source === "string" && !source.startsWith("data:image/")) throw new Error("Logo okunamadı.");
+  const blob = typeof source === "string" ? await (await fetch(source)).blob() : source;
+  return prepareImage(blob, 360, 120_000);
+}
+
+/**
+ * Tek renkli, şeffaf zeminli bir logoyu (ör. beyaz kurum logosu) verilen renge boyar.
+ * Dosya yoksa veya okunamazsa null döner; carousel logosuz üretilir.
+ */
+export async function tintLogo(url: string, color: string): Promise<string | null> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const bitmap = await createImageBitmap(await response.blob());
+    try {
+      const side = 240;
+      const fitted = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * fitted));
+      canvas.height = Math.max(1, Math.round(bitmap.height * fitted));
+      const ctx: CanvasRenderingContext2D | null = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      // Yalnızca logonun dolu piksellerini boyar, şeffaflığı korur.
+      ctx.globalCompositeOperation = "source-in";
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/png");
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 /** Görsel havuzuna yüklenecek, daha yüksek çözünürlüklü kopya (en fazla ~2,5 MB data URL). */
 export function readPoolImage(file: Blob) {
   return prepareImage(file, 1600, 2_500_000);
