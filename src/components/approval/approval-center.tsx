@@ -200,7 +200,7 @@ function ReviewPanel({
 
       <div className="flex flex-col">
         <div className="flex items-center gap-2">
-          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-accent">İnceleme</p>
+          <p className="text-xs font-medium text-accent">İnceleme</p>
           {post.aiGenerated && <Badge tone="accent">Yapay zekâ hazırladı</Badge>}
         </div>
         <h2 className="mt-2 font-display text-2xl leading-snug text-ink">{post.title}</h2>
@@ -291,7 +291,7 @@ function ReviewPanel({
             <ol className="space-y-2 text-sm">
               {post.slides.map((slide, index) => (
                 <li key={index} className="rounded-lg border border-line px-3 py-2">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-muted">Slayt {index + 1}</p>
+                  <p className="text-xs font-medium text-muted">Slayt {index + 1}</p>
                   <p className="mt-0.5 font-medium text-ink">{slide.title}</p>
                   {slide.body && <p className="mt-0.5 text-muted">{slide.body}</p>}
                 </li>

@@ -12,7 +12,7 @@ export function StatCard({ stat }: { stat: Stat }) {
   return (
     <Card>
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">{stat.label}</p>
+        <p className="text-xs font-medium text-muted">{stat.label}</p>
         <Icon name={stat.icon} className="size-4 shrink-0 text-accent" />
       </div>
       <p className="mt-4 font-display text-4xl font-medium text-ink tabular-nums">

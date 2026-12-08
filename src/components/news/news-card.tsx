@@ -38,7 +38,7 @@ export function NewsCard({
   return (
     <article className="flex flex-col rounded-xl border border-line bg-surface p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3 text-[11px]">
-        <span className="font-medium uppercase tracking-[0.14em] text-accent">
+        <span className="font-medium text-accent">
           {newsCategoryLabels[item.category]}
         </span>
         <time dateTime={item.publishedAt} className="text-muted">

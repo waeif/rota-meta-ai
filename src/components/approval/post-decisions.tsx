@@ -39,7 +39,7 @@ export function PostDecisions({ items, canDecide }: PostDecisionsProps) {
 
   return (
     <section className="space-y-4">
-      <h2 className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted">Verilen kararlar</h2>
+      <h2 className="text-xs font-medium text-muted">Verilen kararlar</h2>
 
       <div className="flex flex-wrap gap-2">
         {tabs.map((option) => {

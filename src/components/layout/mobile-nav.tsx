@@ -40,14 +40,14 @@ export function MobileNav({ role, pendingCount }: { role?: Role; pendingCount?: 
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Ana menü">
           <div className="absolute inset-0 bg-ink/30" onClick={() => setOpen(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col border-r border-line bg-surface">
+          <div className="route-panel absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col">
             <div className="flex h-16 shrink-0 items-center justify-between px-5">
-              <Logo />
+              <Logo tone="dark" />
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Menüyü kapat"
-                className="grid size-8 place-items-center rounded-lg text-muted hover:bg-subtle hover:text-ink"
+                className="grid size-8 place-items-center rounded-lg text-[#C9B8A6] hover:bg-white/10 hover:text-white"
               >
                 <Icon name="x" className="size-4.5" />
               </button>

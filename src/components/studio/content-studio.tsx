@@ -281,7 +281,7 @@ function StudioEditor({ sourceNews, sourceHasFullText = false, defaultHashtags =
           />
           {sourceNews && (
             <div className="rounded-lg border border-line bg-subtle px-4 py-3 text-sm">
-              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-accent">Haberden oluşturuldu</p>
+              <p className="text-xs font-medium text-accent">Haberden oluşturuldu</p>
               <p className="mt-1 text-ink">{sourceNews.title}</p>
               <a
                 href={sourceNews.sourceUrl}
@@ -444,7 +444,7 @@ function StudioEditor({ sourceNews, sourceHasFullText = false, defaultHashtags =
       </div>
 
       <aside className="lg:sticky lg:top-24">
-        <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-muted">Instagram önizlemesi</p>
+        <p className="mb-3 text-xs font-medium text-muted">Instagram önizlemesi</p>
         <InstagramPreview title={title} caption={caption} hashtags={hashtags} format={format} design={previewSlides} />
         <p className="mt-3 text-center text-xs text-muted">İçerik, yönetici onayı olmadan yayınlanmaz.</p>
       </aside>

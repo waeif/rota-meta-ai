@@ -123,7 +123,7 @@ export function PublishingCalendar({ posts, initialYear, initialMonth }: Publish
       </div>
 
       <Card padded={false} className="hidden overflow-hidden md:block">
-        <div className="grid grid-cols-7 border-b border-line bg-background text-[11px] font-medium uppercase tracking-wider text-muted">
+        <div className="grid grid-cols-7 border-b border-line bg-background text-xs font-medium text-muted">
           {WEEKDAYS.map((weekday) => (
             <div key={weekday} className="px-3 py-2">
               {weekday}
@@ -165,7 +165,7 @@ export function PublishingCalendar({ posts, initialYear, initialMonth }: Publish
       </Card>
 
       <section aria-label="Aylık yayın listesi">
-        <h3 className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-muted">Ay içindeki yayınlar</h3>
+        <h3 className="mb-3 text-xs font-medium text-muted">Ay içindeki yayınlar</h3>
         {byDay.size === 0 ? (
           <Card className="text-center text-sm text-muted">Bu ay için seçili durumda gönderi bulunmuyor.</Card>
         ) : (

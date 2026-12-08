@@ -22,7 +22,7 @@ export function LatestNews({ items }: { items: NewsItem[] }) {
       <ul className="grid gap-6 md:grid-cols-3 md:gap-0 md:divide-x md:divide-line">
         {items.map((item) => (
           <li key={item.id} className="md:px-6 md:first:pl-0 md:last:pr-0">
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-accent">
+            <p className="text-xs font-medium text-accent">
               {newsCategoryLabels[item.category]}
             </p>
             <a

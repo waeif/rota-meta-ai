@@ -28,7 +28,7 @@ export function UpcomingPublications({ items, className }: { items: Post[]; clas
                 <span className="font-display text-xl leading-none text-ink">
                   {post.publishAt ? formatDate(post.publishAt, "day") : "—"}
                 </span>
-                <span className="mt-1 text-[10px] font-medium uppercase text-accent">
+                <span className="mt-1 text-[10px] font-medium text-accent">
                   {post.publishAt ? formatDate(post.publishAt, "monthShort") : ""}
                 </span>
               </div>

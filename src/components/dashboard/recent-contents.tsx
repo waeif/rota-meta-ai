@@ -21,7 +21,7 @@ export function RecentContents({ items, className }: { items: Post[]; className?
         }
       />
 
-      <div className={`hidden border-b border-line pb-2 text-[11px] font-medium uppercase tracking-wider text-muted ${columns}`}>
+      <div className={`hidden border-b border-line pb-2 text-xs font-medium text-muted ${columns}`}>
         <span>İçerik</span>
         <span>Durum</span>
         <span className="text-right">Oluşturulma</span>
