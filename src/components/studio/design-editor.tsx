@@ -88,6 +88,14 @@ const namedElements: Record<string, string> = {
   "vurgu-cizgi": "Vurgu çizgisi",
   "kulup-logo": "Kulüp logosu",
   "kurum-logo": "Üniversite logosu",
+  kalp: "Kalp",
+  "takip-yazi": "Takip yazısı",
+  "takip-buton": "Takip butonu",
+  "takip-buton-yazi": "Buton yazısı",
+  hesap: "Hesap adı",
+  kod: "Kod",
+  "kod-kutu": "Kod kutusu",
+  "kod-serit": "Kod şeridi",
   konu: "Konu etiketi",
   sayfa: "Sayfa numarası",
   kaynak: "Kaynak",
@@ -782,6 +790,9 @@ export function DesignEditor({ slides, index, format, onSlides, onIndex, onForma
                     </Pill>
                     <Pill active={selected.font === "sans"} onClick={() => patchElement(selected.id, { font: "sans" })}>
                       Düz
+                    </Pill>
+                    <Pill active={selected.font === "mono"} onClick={() => patchElement(selected.id, { font: "mono" })}>
+                      Kod
                     </Pill>
                     <Pill
                       active={selected.align === "left"}

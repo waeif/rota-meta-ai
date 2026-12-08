@@ -27,6 +27,7 @@ type DesignStageProps = {
 };
 
 function fontFamily(font: DesignElement["font"]) {
+  if (font === "mono") return "var(--font-geist-mono), ui-monospace, monospace";
   return font === "display"
     ? "var(--font-newsreader), Georgia, serif"
     : "var(--font-geist-sans), system-ui, sans-serif";
@@ -175,7 +176,11 @@ export function DesignStage({
                 )
               ) : (
                 <p
-                  className="pointer-events-none size-full select-none whitespace-pre-wrap break-words"
+                  className={cn(
+                    "pointer-events-none size-full select-none",
+                    // Kod satırları kırılmaz ve girinti korunur; taşma kutuda kırpılır.
+                    item.font === "mono" ? "overflow-hidden whitespace-pre" : "whitespace-pre-wrap break-words",
+                  )}
                   style={{
                     color: item.color,
                     fontFamily: fontFamily(item.font),

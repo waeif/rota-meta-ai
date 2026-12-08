@@ -25,7 +25,8 @@ export const textRoleLabels: Record<TextRole, string> = {
   logo: "Logo",
 };
 
-export type DesignFont = "display" | "sans";
+/** "mono": kod örnekleri için (Geist Mono); satır ve girinti olduğu gibi korunur. */
+export type DesignFont = "display" | "sans" | "mono";
 
 export type DesignElement = {
   id: string;
@@ -403,7 +404,7 @@ function normalizeElement(value: unknown, index: number, usedIds: Set<string>): 
     h: clamp(typeof value.h === "number" ? value.h : 12, 0.5, 100),
     text: clip(typeof value.text === "string" ? value.text : "", MAX_TEXT),
     color: colorOf(value.color, "#4B382D"),
-    font: value.font === "sans" ? "sans" : "display",
+    font: value.font === "sans" || value.font === "mono" ? value.font : "display",
     fontSize: clamp(Math.round(typeof value.fontSize === "number" ? value.fontSize : 32), 12, 160),
     align: value.align === "left" ? "left" : "center",
     src: kind === "image" ? src : "",

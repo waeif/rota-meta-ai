@@ -8,6 +8,9 @@ import { aiErrorMessage, AiError, AiFormatError, generateJson, generateText } fr
 import { getClubSettings } from "@/lib/settings/club-settings";
 import {
   carouselPrompt,
+  learningLevels,
+  learningPrompt,
+  type LearningLevel,
   carouselRetryPrompt,
   validateCarouselPlan,
   type CarouselPlan,
@@ -233,6 +236,71 @@ export async function generateCarouselPlan(input: { newsId: string }): Promise<A
     if (!result.ok) {
       console.error("[yapay zekâ] Carousel planı reddedildi:", result.problems.join(" | "));
       throw new AiError("Yapay zekâ kullanılabilir bir carousel planı hazırlayamadı. Tekrar dene.");
+    }
+    return { plan: result.plan, warnings: result.warnings };
+  } catch (error) {
+    return { error: aiErrorMessage(error) };
+  }
+}
+
+/**
+ * Öğretici (bilgi) içerik: konu ve seviyeden carousel ya da tekli gönderi planı.
+ * Haber kaynağı yoktur; doğrulayıcı sayı yerine değişebilen iddiaları (yüzde, yıl, sürüm) eler.
+ */
+export async function generateLearningPlan(input: {
+  topic: string;
+  level: LearningLevel;
+  single: boolean;
+}): Promise<AiCarouselResult> {
+  const userId = await creatorId();
+  if (!userId) return { error: "Yapay zekâ ile içerik hazırlama yetkin yok." };
+  const topic = String(input.topic ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+  if (topic.length < 3) return { error: 'Bir konu yaz (ör. "Python\'da listeler").' };
+  const level: LearningLevel = learningLevels.includes(input.level) ? input.level : "baslangic";
+  const single = input.single === true;
+  try {
+    takeQuota(userId);
+    const source: CarouselSource = {
+      mode: "bilgi",
+      single,
+      title: topic,
+      summary: "",
+      source: "",
+      category: "bilgi",
+    };
+    const system = clubVoice((await getClubSettings()).aiVoice);
+    const prompt = learningPrompt(topic, level, single, fenced("konu", `Konu: ${topic}`));
+
+    let result = validateCarouselPlan(
+      await generateJson({ system, prompt, temperature: 0.6, maxOutputTokens: PLAN_OUTPUT_TOKENS, json: true }).catch(
+        (error: unknown) => {
+          if (error instanceof AiFormatError) return null;
+          throw error;
+        },
+      ),
+      source,
+      true,
+    );
+    if (!result.ok) {
+      result = validateCarouselPlan(
+        await generateJson({
+          system,
+          prompt: carouselRetryPrompt(prompt, result.problems),
+          temperature: 0.3,
+          maxOutputTokens: PLAN_OUTPUT_TOKENS,
+          json: true,
+        }),
+        source,
+        false,
+      );
+    }
+    if (!result.ok) {
+      console.error("[yapay zekâ] Bilgi planı reddedildi:", result.problems.join(" | "));
+      throw new AiError("Yapay zekâ kullanılabilir bir içerik hazırlayamadı. Konuyu biraz daraltıp tekrar dene.");
     }
     return { plan: result.plan, warnings: result.warnings };
   } catch (error) {

@@ -39,7 +39,7 @@ export const carouselTopicLabels: Record<CarouselTopic, string> = {
 };
 
 /** Slayt yerleşimleri; her biri tasarım tarafında sabit, test edilmiş bir düzene karşılık gelir. */
-export const slideLayouts = ["kapak", "bilgi", "vurgu", "alinti", "kapanis"] as const;
+export const slideLayouts = ["kapak", "bilgi", "vurgu", "alinti", "kod", "kapanis"] as const;
 export type SlideLayout = (typeof slideLayouts)[number];
 
 /** Arka plan: tam fotoğraf (üzerine okunurluk perdesi), yarı saydam fotoğraf veya yalnızca renk. */
@@ -78,6 +78,8 @@ export type CarouselSlidePlan = {
   placement: TextPlacement;
   /** Tasarımcıya kısa not (ör. "koyu zemin, sol üstte ince vurgu çizgisi"); yalnızca bilgi amaçlı. */
   designNote: string;
+  /** Yalnızca "kod" yerleşiminde: kısa kod örneği (satırlar \n ile, girinti korunur). */
+  code: string;
 };
 
 export type CarouselPlan = {
@@ -93,6 +95,10 @@ export type CarouselPlan = {
 };
 
 export type CarouselSource = {
+  /** "haber": haberden; "bilgi": öğretici içerik (kaynak metin yok, sayı kontrolü yerine istatistik yasağı). */
+  mode?: "haber" | "bilgi";
+  /** Bilgi içeriğinde tekli gönderi: tek slayt. */
+  single?: boolean;
   title: string;
   summary: string;
   /** Beslemeden gelen tam metin; yoksa boş. Uydurma kontrolü buna göre de yapılır. */
@@ -112,6 +118,25 @@ export const SLIDE_TEXT_LIMITS = {
   body: 170,
   highlight: 24,
 } as const;
+
+/** Kod örneği sınırları: telefonda okunabilmesi için kısa satırlar. */
+export const CODE_LIMITS = { lines: 7, lineLength: 36 } as const;
+
+export const learningLevels = ["baslangic", "orta"] as const;
+export type LearningLevel = (typeof learningLevels)[number];
+export const learningLevelLabels: Record<LearningLevel, string> = { baslangic: "Başlangıç", orta: "Orta" };
+
+/** İçerik stüdyosunda hazır öneri olarak gösterilen konular. */
+export const learningSuggestions = [
+  "Python'a giriş: değişkenler ve print",
+  "Python'da listeler",
+  "Git temelleri: commit ve branch",
+  "Etkili prompt yazmanın 5 kuralı",
+  "Yapay zekâ, makine öğrenmesi ve derin öğrenme farkı",
+  "SQL temelleri: SELECT ve WHERE",
+  "Veri yapıları: dizi, yığın ve kuyruk",
+  "HTML ve CSS ile ilk web sayfası",
+] as const;
 
 /** Konuya göre güvenli varsayılan paletler (yapay zekânın paleti geçersizse kullanılır). */
 export const topicPalettes: Record<CarouselTopic, CarouselPalette> = {
@@ -192,6 +217,70 @@ Yalnızca şu JSON nesnesiyle yanıt ver:
 Kaynak adı: ${source.source}`;
 }
 
+/** Öğretici (bilgi) carousel'i veya tekli gönderisi için istem. */
+export function learningPrompt(topic: string, level: LearningLevel, single: boolean, fencedTopic: string) {
+  const count = single
+    ? `Yalnızca 1 slayt üret ("kapak"): konunun en önemli tek fikri, kısa ve akılda kalıcı.`
+    : `Slayt sayısı 4-${CAROUSEL_MAX_SLIDES}. İlk slayt "kapak" (konuyu merak uyandıran kısa başlık). Ardından her slayt TEK bir kavram veya adım. Son slayt "kapanis": kısa özet ve okuyucuya küçük bir "kendin dene" görevi.`;
+  return `Kulübün Instagram hesabı için öğretici bir ${single ? "TEKLİ gönderi" : "CAROUSEL"} hazırla. Sen deneyimli bir yazılım ve yapay zekâ eğitmenisin; üniversite öğrencilerine anlatıyorsun.
+
+${fencedTopic}
+
+Seviye: ${learningLevelLabels[level]}${level === "baslangic" ? " (hiç bilmeyen biri anlayabilmeli; terimleri basitçe açıkla)" : " (temeli bilen biri için; bir adım ileri götür)"}.
+
+Akış:
+- ${count}
+- Konuyu mantıklı bir sırayla anlat: önce ne olduğu ve neden önemli, sonra nasıl kullanıldığı, sonra sık yapılan hata veya ipucu.
+- Aynı bilgiyi tekrarlama, dolgu cümle yazma.
+
+Kod örnekleri:
+- Konu programlama ise ilgili slaytlarda "layout": "kod" kullan ve "code" alanına KISA, ÇALIŞAN bir örnek yaz: en fazla ${CODE_LIMITS.lines} satır, her satır en fazla ${CODE_LIMITS.lineLength} karakter. Girintiyi boşlukla yaz (4 boşluk), satırları \n ile ayır.
+- Kod yalnızca dilin standart, uzun süredir var olan özelliklerini kullansın; harici kütüphane, sürüme bağlı veya yeni çıkmış özellik kullanma.
+- "kod" slaytında "body" kodun ne yaptığını 1 kısa cümleyle anlatır. Diğer yerleşimlerde "code" boş olsun.
+- Programlama dışı konularda (ör. yapay zekâ kavramları) "kod" kullanma.
+
+Doğruluk:
+- Yalnızca genel kabul görmüş, kalıcı bilgileri yaz. Emin olmadığın bilgiyi yazma.
+- İstatistik, yüzde, yıl, tarih, sürüm numarası, fiyat, "en yeni / en popüler / son çıkan" gibi değişebilen iddialar YAZMA. Kişi veya şirket hakkında güncel iddia yazma.
+
+Metin kuralları:
+- Başlık kapakta en fazla ${SLIDE_TEXT_LIMITS.coverHeading}, diğerlerinde en fazla ${SLIDE_TEXT_LIMITS.heading} karakter.
+- Açıklama kapakta en fazla ${SLIDE_TEXT_LIMITS.coverBody}, diğerlerinde en fazla ${SLIDE_TEXT_LIMITS.body} karakter; 1-2 kısa cümle, telefonda rahat okunur. Türkçe yaz; teknik terimlerin yaygın İngilizce adını parantezde verebilirsin.
+- Slayt başlık ve açıklamalarında emoji kullanma (açıklama metninde en fazla 1-2 emoji olabilir).
+- Kodda değişken adlarını Türkçe ve anlaşılır seç (ör. "sayilar", "meyveler"); Türkçe karakter kullanma.
+- "highlight" yalnızca "vurgu" yerleşiminde: kavramın 1-3 kelimelik adı (ör. "Liste", "Commit"). Sayı kullanma.
+
+Tasarım:
+- Konuya uygun görsel atmosfer seç; programlama için koyu, sade ve teknik bir palet iyi çalışır.
+- Palet: 5 renk, "#RRGGBB"; yazı ile zemin arasında güçlü kontrast. "typography": "klasik", "modern" veya "karma".
+- Fotoğraf kullanılmaz: her slaytta "background": "renk" ve "imageQuery": "" yaz.
+
+Yalnızca şu JSON nesnesiyle yanıt ver:
+{
+  "title": "Ekip içi kısa gönderi adı (en fazla 80 karakter)",
+  "topic": "${carouselTopics.join('" | "')}",
+  "concept": "Tek cümlelik tasarım konsepti",
+  "mood": "Görsel atmosfer (birkaç kelime)",
+  "palette": { "background": "#RRGGBB", "surface": "#RRGGBB", "accent": "#RRGGBB", "text": "#RRGGBB", "muted": "#RRGGBB" },
+  "typography": "klasik | modern | karma",
+  "caption": "Instagram açıklaması: 2-3 kısa paragraf (her biri en fazla 2-3 cümle). Öğrencinin ne öğreneceğini söyle, sonda kaydetmeye veya denemeye davet et. Hashtag yazma. En fazla 1000 karakter.",
+  "hashtags": ["#... konuya uygun en fazla 8 etiket"],
+  "slides": [
+    {
+      "layout": "${slideLayouts.join(" | ")}",
+      "heading": "...",
+      "body": "...",
+      "highlight": "",
+      "code": "",
+      "imageQuery": "",
+      "background": "renk",
+      "placement": "${textPlacements.join(" | ")}",
+      "designNote": "Kısa tasarım notu"
+    }
+  ]
+}`;
+}
+
 /** Doğrulama sorunlarını bildirip yeniden deneme istemi. */
 export function carouselRetryPrompt(basePrompt: string, problems: string[]) {
   return `${basePrompt}
@@ -222,6 +311,36 @@ function cleanText(value: unknown) {
     .replace(/[*_`#]{2,}/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Kod örneğini temizler: satır ve girintiyi korur, ``` çitlerini ve sekmeleri düzeltir. */
+function cleanCode(value: unknown) {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/\r\n/g, "\n")
+    .replace(/^\s*```[\w-]*\s*\n?/, "")
+    .replace(/\n?\s*```\s*$/, "")
+    .replace(/\t/g, "    ")
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
+    .split("\n")
+    .map((line) => line.replace(/\s+$/, ""))
+    .join("\n")
+    .replace(/^\n+|\n+$/g, "");
+}
+
+/** Tüm satırlarda ortak olan baştaki girintiyi kaldırır (yapay zekâ kodu bütünüyle içeriden yazabiliyor). */
+function dedent(code: string) {
+  const lines = code.split("\n");
+  const indents = lines.filter((line) => line.trim()).map((line) => line.match(/^ */)?.[0].length ?? 0);
+  const common = indents.length ? Math.min(...indents) : 0;
+  return common
+    ? lines.map((line) => line.slice(Math.min(common, line.match(/^ */)?.[0].length ?? 0))).join("\n")
+    : code;
+}
+
+/** Bilgi içeriğinde yasak: yüzde, yıl, sürüm numarası, "en yeni" gibi değişebilen iddialar. */
+function volatileClaim(text: string) {
+  return /%|\byüzde\b|\b(1[89]|20)\d{2}\b|\bv?\d+\.\d+(\.\d+)?\b|\ben (yeni|son|popüler)\b|\bson çıkan\b/i.test(text);
 }
 
 /** Metni sınırına sığdırır: önce cümle sonundan, olmazsa kelime sınırından keser. */
@@ -345,16 +464,21 @@ export function validateCarouselPlan(raw: unknown, source: CarouselSource, stric
   const palette = validatePalette(raw.palette, topic, warnings);
   const typography = oneOf(typographyStyles, raw.typography) ?? "karma";
 
+  const learning = source.mode === "bilgi";
   const sourceText = `${source.title} ${source.summary} ${source.content ?? ""} ${source.publishedAt ?? ""}`;
   const sourceNumbers = new Set(numbersIn(sourceText));
-  const invented = (text: string) => numbersIn(text).some((number) => !sourceNumbers.has(number));
+  // Haberde: kaynakta geçmeyen sayı uydurmadır. Bilgi içeriğinde: değişebilen iddia (yüzde, yıl, sürüm) yasaktır.
+  const invented = (text: string) =>
+    learning ? volatileClaim(text) : numbersIn(text).some((number) => !sourceNumbers.has(number));
+  const minSlides = learning && source.single ? 1 : CAROUSEL_MIN_SLIDES;
+  const maxSlides = learning && source.single ? 1 : CAROUSEL_MAX_SLIDES;
 
   const rawSlides = Array.isArray(raw.slides) ? raw.slides.filter(isRecord) : [];
   if (rawSlides.length === 0) return { ok: false, problems: ['"slides" dizisi boş veya eksik.'] };
 
   const slides: CarouselSlidePlan[] = [];
   let photos = 0;
-  rawSlides.slice(0, CAROUSEL_MAX_SLIDES + 2).forEach((item, position) => {
+  rawSlides.slice(0, maxSlides + 2).forEach((item, position) => {
     const isFirst = slides.length === 0;
     let layout = oneOf(slideLayouts, item.layout) ?? (isFirst ? "kapak" : "bilgi");
     if (isFirst) layout = "kapak";
@@ -382,19 +506,43 @@ export function validateCarouselPlan(raw: unknown, source: CarouselSource, stric
     heading = fitText(heading, headingLimit);
     body = fitText(body, bodyLimit);
 
-    // Uydurma kontrolü: haberde geçmeyen sayı içeren metin kullanılmaz.
+    // Uydurma kontrolü: haberde geçmeyen sayı (bilgi içeriğinde değişebilen iddia) içeren metin kullanılmaz.
+    const claimLabel = learning
+      ? "doğrulanamayan güncel bir iddia (yüzde, yıl veya sürüm)"
+      : "haberde geçmeyen bir sayı";
     if (invented(heading)) {
-      if (strict) problems.push(`${position + 1}. slaytın başlığında haberde geçmeyen bir sayı var.`);
+      if (strict) problems.push(`${position + 1}. slaytın başlığında ${claimLabel} var.`);
       if (!isFirst) {
-        warnings.push(`${position + 1}. slayt haberde olmayan bir sayı içerdiği için çıkarıldı.`);
+        warnings.push(`${position + 1}. slayt ${claimLabel} içerdiği için çıkarıldı.`);
         return;
       }
       heading = fitText(source.title, headingLimit);
     }
     if (invented(body)) {
-      if (strict) problems.push(`${position + 1}. slaytın açıklamasında haberde geçmeyen bir sayı var.`);
+      if (strict) problems.push(`${position + 1}. slaytın açıklamasında ${claimLabel} var.`);
       body = "";
     }
+
+    // Kod örneği: yalnızca "kod" yerleşiminde ve sınırlar içinde.
+    let code = layout === "kod" ? dedent(cleanCode(item.code)) : "";
+    if (layout === "kod") {
+      const lines = code.split("\n");
+      const longest = Math.max(0, ...lines.map((line) => line.length));
+      if (!code) {
+        layout = "bilgi";
+      } else if (lines.length > CODE_LIMITS.lines || longest > CODE_LIMITS.lineLength) {
+        if (strict)
+          problems.push(
+            `${position + 1}. slaytın kodu çok uzun (en fazla ${CODE_LIMITS.lines} satır, satır başına ${CODE_LIMITS.lineLength} karakter).`,
+          );
+        if (lines.length > CODE_LIMITS.lines + 2 || longest > CODE_LIMITS.lineLength + 8) {
+          warnings.push(`${position + 1}. slaytın kodu sığmadığı için çıkarıldı.`);
+          code = "";
+          layout = "bilgi";
+        }
+      }
+    }
+    if (layout === "kod" && isFirst) layout = "kapak";
     if (highlight && (invented(highlight) || highlight.length > SLIDE_TEXT_LIMITS.highlight)) highlight = "";
     if (layout === "vurgu" && !highlight) layout = "bilgi";
     if (layout !== "vurgu") highlight = "";
@@ -422,17 +570,18 @@ export function validateCarouselPlan(raw: unknown, source: CarouselSource, stric
       background,
       placement: oneOf(textPlacements, item.placement) ?? (layout === "kapak" ? "alt" : "orta"),
       designNote: fitText(cleanText(item.designNote), 160),
+      code: layout === "kod" ? code : "",
     });
   });
 
-  if (slides.length > CAROUSEL_MAX_SLIDES) {
+  if (slides.length > maxSlides) {
     // Fazlası varsa kapanışı koruyarak kırp.
-    const closing = slides[slides.length - 1].layout === "kapanis" ? slides[slides.length - 1] : null;
-    slides.splice(closing ? CAROUSEL_MAX_SLIDES - 1 : CAROUSEL_MAX_SLIDES);
+    const closing = maxSlides > 1 && slides[slides.length - 1].layout === "kapanis" ? slides[slides.length - 1] : null;
+    slides.splice(closing ? maxSlides - 1 : maxSlides);
     if (closing) slides.push(closing);
-    warnings.push(`Slayt sayısı ${CAROUSEL_MAX_SLIDES} ile sınırlandı.`);
+    warnings.push(`Slayt sayısı ${maxSlides} ile sınırlandı.`);
   }
-  if (slides.length < CAROUSEL_MIN_SLIDES) problems.push(`En az ${CAROUSEL_MIN_SLIDES} kullanılabilir slayt gerekli.`);
+  if (slides.length < minSlides) problems.push(`En az ${minSlides} kullanılabilir slayt gerekli.`);
   if (slides.length > 1 && slides[slides.length - 1].layout === "kapak") slides[slides.length - 1].layout = "kapanis";
 
   const caption = fitText(
@@ -446,7 +595,12 @@ export function validateCarouselPlan(raw: unknown, source: CarouselSource, stric
   );
   let safeCaption = caption;
   if (caption && invented(caption)) {
-    if (strict) problems.push("Açıklama metninde haberde geçmeyen bir sayı var.");
+    if (strict)
+      problems.push(
+        learning
+          ? "Açıklama metninde doğrulanamayan güncel bir iddia (yüzde, yıl veya sürüm) var."
+          : "Açıklama metninde haberde geçmeyen bir sayı var.",
+      );
     // Haberde geçmeyen sayı içeren cümleleri çıkar.
     safeCaption = caption
       .split(/(?<=[.!?])\s+/)
@@ -457,8 +611,7 @@ export function validateCarouselPlan(raw: unknown, source: CarouselSource, stric
   }
   if (!safeCaption) problems.push('"caption" boş.');
 
-  if (problems.length > 0 && (strict || slides.length < CAROUSEL_MIN_SLIDES || !safeCaption))
-    return { ok: false, problems };
+  if (problems.length > 0 && (strict || slides.length < minSlides || !safeCaption)) return { ok: false, problems };
 
   const rawTags = Array.isArray(raw.hashtags)
     ? raw.hashtags.filter((tag): tag is string => typeof tag === "string")

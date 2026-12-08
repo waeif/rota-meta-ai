@@ -191,7 +191,7 @@ function StudioEditor({ sourceNews, sourceHasFullText = false, defaultHashtags =
     remember();
     // Carousel stok görsel içermez; önceki görsellerin atıfları taşınmaz.
     const sourceLine = sourceNews ? `Kaynak: ${sourceNews.source}` : "";
-    setFormat("carousel");
+    setFormat(result.single ? "tekli" : "carousel");
     setSlides(result.slides);
     setSlideIndex(0);
     setTitle(result.plan.title || title);
@@ -200,7 +200,9 @@ function StudioEditor({ sourceNews, sourceHasFullText = false, defaultHashtags =
     setErrors([]);
     setNotice({
       tone: "info",
-      text: `Yapay zekâ ${result.slides.length} slaytlık bir carousel hazırladı. Slaytları ve metni kontrol et; hiçbir içerik onaysız yayınlanmaz.`,
+      text: `${
+        result.single ? "Yapay zekâ tekli bir gönderi" : `Yapay zekâ ${result.slides.length} slaytlık bir carousel`
+      } hazırladı. Slaytları ve metni kontrol et; hiçbir içerik onaysız yayınlanmaz.`,
       undo: true,
     });
   }
@@ -293,15 +295,15 @@ function StudioEditor({ sourceNews, sourceHasFullText = false, defaultHashtags =
             </div>
           )}
 
-          {sourceNews && (
-            <CarouselGenerator
-              newsId={sourceNews.id}
-              sourceName={sourceNews.source}
-              fullText={sourceHasFullText}
-              defaultSize={slides[0]?.size ?? "dikey"}
-              onGenerated={applyCarousel}
-            />
-          )}
+          <CarouselGenerator
+            source={
+              sourceNews
+                ? { kind: "haber", newsId: sourceNews.id, sourceName: sourceNews.source, fullText: sourceHasFullText }
+                : { kind: "bilgi" }
+            }
+            defaultSize={slides[0]?.size ?? "dikey"}
+            onGenerated={applyCarousel}
+          />
 
           <DesignEditor
             slides={slides}

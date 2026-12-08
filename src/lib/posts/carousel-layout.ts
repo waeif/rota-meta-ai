@@ -6,6 +6,7 @@
  * Sunucuya bağımlı değildir (tarayıcıda ve testte çalışır).
  */
 
+import { INSTAGRAM_HANDLE } from "@/lib/mock/user";
 import {
   contrastRatio,
   readableOn,
@@ -85,6 +86,78 @@ function chunk(type: string, data: number[]) {
 
 const solidCache = new Map<string, string>();
 
+/** Sıkıştırmasız zlib akışı (stored bloklar, en fazla 65535 bayt) ve Adler-32. */
+function storedZlib(raw: number[]) {
+  let adlerA = 1;
+  let adlerB = 0;
+  for (const byte of raw) {
+    adlerA = (adlerA + byte) % 65521;
+    adlerB = (adlerB + adlerA) % 65521;
+  }
+  const out = [0x78, 0x01];
+  for (let start = 0; start < raw.length || start === 0; start += 65535) {
+    const block = raw.slice(start, start + 65535);
+    const last = start + 65535 >= raw.length ? 1 : 0;
+    out.push(last, block.length & 0xff, block.length >> 8, ~block.length & 0xff, (~block.length >> 8) & 0xff, ...block);
+    if (last) break;
+  }
+  out.push(...u32(((adlerB << 16) | adlerA) >>> 0));
+  return out;
+}
+
+function toBase64(bytes: number[]) {
+  let text = "";
+  for (let start = 0; start < bytes.length; start += 8192) {
+    text += String.fromCharCode(...bytes.slice(start, start + 8192));
+  }
+  return btoa(text);
+}
+
+const heartCache = new Map<string, string>();
+
+/** Kenarları yumuşatılmış, şeffaf zeminli kalp ikonu (PNG data URL). */
+export function heartImage(hex: string, size = 48) {
+  const color = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toUpperCase() : "#ED4956";
+  const key = `${color}-${size}`;
+  const cached = heartCache.get(key);
+  if (cached) return cached;
+  const [r, g, b] = [1, 3, 5].map((index) => Number.parseInt(color.slice(index, index + 2), 16));
+  const samples = 4;
+  const raw: number[] = [];
+  for (let py = 0; py < size; py++) {
+    raw.push(0);
+    for (let px = 0; px < size; px++) {
+      let inside = 0;
+      for (let sy = 0; sy < samples; sy++) {
+        for (let sx = 0; sx < samples; sx++) {
+          // Kalp eğrisi: (x² + y² − 1)³ − x²·y³ ≤ 0, kutuya ortalanmış.
+          const x = ((px + (sx + 0.5) / samples) / size - 0.5) * 2.6;
+          const y = -((py + (sy + 0.5) / samples) / size - 0.5) * 2.6 + 0.15;
+          const base = x * x + y * y - 1;
+          if (base * base * base - x * x * y * y * y <= 0) inside++;
+        }
+      }
+      raw.push(r, g, b, Math.round((inside / (samples * samples)) * 255));
+    }
+  }
+  const png = [
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
+    ...chunk("IHDR", [...u32(size), ...u32(size), 8, 6, 0, 0, 0]),
+    ...chunk("IDAT", storedZlib(raw)),
+    ...chunk("IEND", []),
+  ];
+  const url = `data:image/png;base64,${toBase64(png)}`;
+  heartCache.set(key, url);
+  return url;
+}
+
 /** Tek renkli 1×1 PNG (yaklaşık 90 karakterlik data URL). */
 export function solidColorImage(hex: string) {
   const color = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toUpperCase() : "#000000";
@@ -141,7 +214,7 @@ const GLYPH_PAD = 0.3;
 export const MIN_READABLE_PX = 26;
 
 /** Ölçülmüş karakter genişlikleri (em): Newsreader 500 ve Geist 400, uygulamanın kullandığı fontlar. */
-const GLYPH_WIDTHS: Record<DesignFont, Record<string, string>> = {
+const GLYPH_WIDTHS: Record<Exclude<DesignFont, "mono">, Record<string, string>> = {
   display: {
     "0.20": "'",
     "0.22": " ",
@@ -238,9 +311,14 @@ const widthLookup: Record<DesignFont, Map<string, number>> = {
   sans: new Map(
     Object.entries(GLYPH_WIDTHS.sans).flatMap(([width, chars]) => [...chars].map((char) => [char, Number(width)])),
   ),
+  mono: new Map(),
 };
 
+/** Geist Mono'da her karakter 0.6 em genişliğindedir. */
+const MONO_WIDTH = 0.6;
+
 function charWidth(char: string, font: DesignFont) {
+  if (font === "mono") return MONO_WIDTH;
   return widthLookup[font].get(char) ?? 0.62;
 }
 
@@ -436,7 +514,8 @@ const HEADER_LOGO_SIZE = 92;
  * Üst şerit (kurum logosu) ve alt şerit (kulüp adı; kapak ve kapanışta kaynak, ara slaytlarda sayfa numarası).
  * Sağ üst köşe boş bırakılır: Instagram kendi "1/4" göstergesini oraya koyar.
  */
-function chrome(context: SlideContext, ink: string, quiet: string, withSource: boolean): DesignElement[] {
+/** `edgeSlide`: kapak veya kapanış; bunlarda sayfa numarası yazılmaz. */
+function chrome(context: SlideContext, ink: string, quiet: string, edgeSlide: boolean): DesignElement[] {
   const { frame, index, total } = context;
   const items: DesignElement[] = [];
   // Sol üstte kurum logosu; konu etiketi yazılmaz.
@@ -459,31 +538,8 @@ function chrome(context: SlideContext, ink: string, quiet: string, withSource: b
   }
 
   const footer = frame.contentBottom + 28;
-  const clubText = "ROTA META KARİYER";
-  // Köşe logosu varsa kulüp adı onun sağına kayar.
-  const clubX =
-    context.clubLogo?.src && context.clubLogo.position === "kose"
-      ? frame.margin + CORNER_LOGO_WIDTH + 16
-      : frame.margin;
-  items.push(
-    element({
-      id: "logo",
-      kind: "text",
-      role: "logo",
-      text: clubText,
-      color: ink,
-      font: "sans",
-      fontSize: FOOTER_SIZE,
-      align: "left",
-      ...place(frame, {
-        x: clubX,
-        y: footer,
-        w: estimateWidth(clubText, FOOTER_SIZE, "sans", 0.12) + 8,
-        h: textHeight(1, FOOTER_SIZE),
-      }),
-    }),
-  );
-  if (!withSource) {
+  // Kulüp adı ve kaynak slaytta yazılmaz (kaynak yalnızca açıklamada); ara slaytlarda sayfa numarası.
+  if (!edgeSlide) {
     const page = `${String(index + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}`;
     const pageWidth = estimateWidth(page, FOOTER_SIZE, "sans", 0.12) + 8;
     items.push(
@@ -500,33 +556,6 @@ function chrome(context: SlideContext, ink: string, quiet: string, withSource: b
           x: frame.width - frame.margin - pageWidth,
           y: footer,
           w: pageWidth,
-          h: textHeight(1, FOOTER_SIZE),
-        }),
-      }),
-    );
-  }
-  if (withSource && context.sourceName) {
-    const maxWidth = frame.width / 2 - frame.margin;
-    // Alt bilgi tek satır kalmalı: sığmazsa kaynak adı kelime sınırından kısaltılır.
-    let source = `Kaynak: ${context.sourceName}`.slice(0, 80);
-    while (estimateWidth(source, FOOTER_SIZE, "sans") + 8 > maxWidth && source.includes(" ")) {
-      source = `${source.slice(0, source.lastIndexOf(" ")).replace(/[\s,.;:–-]+$/, "")}…`.replace(/……$/, "…");
-    }
-    const sourceWidth = Math.min(maxWidth, estimateWidth(source, FOOTER_SIZE, "sans") + 8);
-    items.push(
-      element({
-        id: "kaynak",
-        kind: "text",
-        role: "aciklama",
-        text: source,
-        color: quiet,
-        font: "sans",
-        fontSize: FOOTER_SIZE,
-        align: "left",
-        ...place(frame, {
-          x: frame.width - frame.margin - sourceWidth,
-          y: footer,
-          w: sourceWidth,
           h: textHeight(1, FOOTER_SIZE),
         }),
       }),
@@ -700,6 +729,81 @@ function infoSlide(context: SlideContext): DesignElement[] {
   return items;
 }
 
+/** Kod kutusu renkleri: zeminden bağımsız, koyu editör görünümü. */
+const CODE_BACKGROUND = "#0F172A";
+const CODE_TEXT = "#E2E8F0";
+
+/** Kod örneği slaytı: başlık, koyu kutuda kod, altında kısa açıklama. */
+function codeSlide(context: SlideContext): DesignElement[] {
+  const { frame, plan, slide } = context;
+  const { palette } = plan;
+  const items: DesignElement[] = [];
+  const { top } = backgroundFor(context, items);
+  const ink = readableOn(palette.background, palette.text);
+  const quiet = readableOn(palette.background, palette.muted, 3);
+  const accent = contrastRatio(palette.background, palette.accent) >= 3 ? palette.accent : ink;
+  const width = frame.width - frame.margin * 2;
+  const font = headingFont(plan.typography, false);
+
+  const lines = slide.code.split("\n");
+  const longest = Math.max(1, ...lines.map((line) => line.length));
+  const padX = 44;
+  const padY = 36;
+  // Kod satırı kırılmaz: yazı boyutu en uzun satır kutuya sığacak şekilde seçilir.
+  const codeSize = Math.max(22, Math.min(40, Math.floor((width - padX * 2) / (longest * MONO_WIDTH * 1.06))));
+  const codeHeight = textHeight(lines.length, codeSize);
+  const boxHeight = codeHeight + padY * 2;
+
+  const heading: TextSpec = {
+    id: "baslik",
+    role: "baslik",
+    text: slide.heading,
+    font,
+    color: ink,
+    preferred: 56,
+    min: 36,
+    align: "left",
+  };
+  const body: TextSpec = {
+    id: "aciklama",
+    role: "aciklama",
+    text: slide.body,
+    font: "sans",
+    color: quiet,
+    preferred: 36,
+    min: 26,
+    align: "left",
+  };
+  const gap = 28;
+  const available = frame.contentBottom - top - boxHeight - gap * 2;
+  const headingFit = fitStack([heading], width, Math.max(80, available * 0.45), gap).measured[0];
+  const bodyFit = fitStack([body], width, Math.max(60, available - headingFit.height), gap).measured[0];
+  const total = headingFit.height + gap + boxHeight + (bodyFit.text ? gap + bodyFit.height : 0);
+  let y = stackY(frame, total, slide.placement, top);
+
+  items.push(...stackElements(frame, [headingFit], frame.margin, y, width, gap));
+  y += headingFit.height + gap;
+  items.push(shape(frame, "kod-kutu", CODE_BACKGROUND, { x: frame.margin, y, w: width, h: boxHeight }));
+  items.push(shape(frame, "kod-serit", accent, { x: frame.margin, y, w: 8, h: boxHeight }));
+  items.push(
+    element({
+      id: "kod",
+      kind: "text",
+      role: "aciklama",
+      text: slide.code,
+      color: CODE_TEXT,
+      font: "mono",
+      fontSize: codeSize,
+      align: "left",
+      ...place(frame, { x: frame.margin + padX, y: y + padY, w: width - padX * 2 + 8, h: codeHeight }),
+    }),
+  );
+  y += boxHeight + gap;
+  if (bodyFit.text) items.push(...stackElements(frame, [bodyFit], frame.margin, y, width, gap));
+  items.push(...chrome(context, ink, quiet, false));
+  return items;
+}
+
 function highlightSlide(context: SlideContext): DesignElement[] {
   const { frame, plan, slide } = context;
   const { palette } = plan;
@@ -798,6 +902,87 @@ function quoteSlide(context: SlideContext): DesignElement[] {
   return items;
 }
 
+/** Kapanış slaytındaki takip çağrısı: kalp, davet metni, Instagram tarzı "Takip et" butonu ve hesap adı. */
+const FOLLOW_TEXT = "Daha fazlası için kulüp sayfamızı takip et";
+const FOLLOW_BUTTON = "Takip et";
+const INSTAGRAM_BLUE = "#0095F6";
+const INSTAGRAM_RED = "#ED4956";
+
+function followCall(frame: Frame, bottom: number, quiet: string, ink: string, handle: string) {
+  const heart = 68;
+  const textSize = 34;
+  const button = { w: 300, h: 84 };
+  const buttonText = 36;
+  const handleSize = 28;
+  const gaps = [22, 26, 18];
+  const height = heart + gaps[0] + textHeight(1, textSize) + gaps[1] + button.h + gaps[2] + textHeight(1, handleSize);
+  let y = bottom - height;
+  const center = frame.width / 2;
+  const items: DesignElement[] = [];
+  items.push(
+    element({
+      id: "kalp",
+      kind: "image",
+      role: "baslik",
+      src: heartImage(INSTAGRAM_RED),
+      fit: "contain",
+      ...place(frame, { x: center - heart / 2, y, w: heart, h: heart }),
+    }),
+  );
+  y += heart + gaps[0];
+  const textWidth = Math.min(frame.width - frame.margin * 2, estimateWidth(FOLLOW_TEXT, textSize, "sans") + 16);
+  items.push(
+    element({
+      id: "takip-yazi",
+      kind: "text",
+      role: "aciklama",
+      text: FOLLOW_TEXT,
+      color: ink,
+      font: "sans",
+      fontSize: textSize,
+      align: "center",
+      ...place(frame, { x: center - textWidth / 2, y, w: textWidth, h: textHeight(1, textSize) }),
+    }),
+  );
+  y += textHeight(1, textSize) + gaps[1];
+  items.push(shape(frame, "takip-buton", INSTAGRAM_BLUE, { x: center - button.w / 2, y, w: button.w, h: button.h }));
+  items.push(
+    element({
+      id: "takip-buton-yazi",
+      kind: "text",
+      role: "baslik",
+      text: FOLLOW_BUTTON,
+      color: "#FFFFFF",
+      font: "sans",
+      fontSize: buttonText,
+      align: "center",
+      ...place(frame, {
+        x: center - button.w / 2,
+        y: y + (button.h - textHeight(1, buttonText)) / 2,
+        w: button.w,
+        h: textHeight(1, buttonText),
+      }),
+    }),
+  );
+  y += button.h + gaps[2];
+  const handleText = `@${handle}`;
+  const handleWidth = estimateWidth(handleText, handleSize, "sans") + 16;
+  items.push(
+    element({
+      id: "hesap",
+      kind: "text",
+      role: "aciklama",
+      text: handleText,
+      color: quiet,
+      font: "sans",
+      fontSize: handleSize,
+      align: "center",
+      ...place(frame, { x: center - handleWidth / 2, y, w: handleWidth, h: textHeight(1, handleSize) }),
+    }),
+  );
+  return { items, height };
+}
+
 function closingSlide(context: SlideContext): DesignElement[] {
   const { frame, plan, slide } = context;
   const { palette } = plan;
@@ -807,14 +992,17 @@ function closingSlide(context: SlideContext): DesignElement[] {
   const quiet = readableOn(palette.background, palette.muted, 3);
   const width = frame.width - frame.margin * 2;
 
+  const follow = followCall(frame, frame.contentBottom, quiet, ink, INSTAGRAM_HANDLE);
+  const bottom = frame.contentBottom - follow.height - 56;
+
   const heading: TextSpec = {
     id: "baslik",
     role: "baslik",
     text: slide.heading,
     font: headingFont(plan.typography, true),
     color: ink,
-    preferred: 72,
-    min: 44,
+    preferred: 64,
+    min: 40,
     align: "center",
   };
   const body: TextSpec = {
@@ -823,16 +1011,19 @@ function closingSlide(context: SlideContext): DesignElement[] {
     text: slide.body,
     font: "sans",
     color: quiet,
-    preferred: 40,
-    min: 30,
+    preferred: 36,
+    min: 28,
     align: "center",
   };
-  const gap = 28;
-  const lineGap = 44;
-  const { measured, height } = fitStack([heading, body], width, frame.contentBottom - top - lineGap, gap);
-  const y = stackY(frame, height + lineGap, slide.placement, top);
+  const gap = 24;
+  const lineGap = 40;
+  const { measured, height } = fitStack([heading, body], width, bottom - top - lineGap, gap);
+  // Metin, takip bölümünün üstündeki alanın ortasında durur.
+  const room = bottom - top;
+  const y = top + Math.max(0, (room - (height + lineGap)) / 2);
   items.push(shape(frame, "vurgu-cizgi", palette.accent, { x: frame.width / 2 - 48, y, w: 96, h: 8 }));
   items.push(...stackElements(frame, measured, frame.margin, y + lineGap, width, gap));
+  items.push(...follow.items);
   items.push(...chrome(context, ink, quiet, true));
   return items;
 }
@@ -842,6 +1033,7 @@ const builders = {
   bilgi: infoSlide,
   vurgu: highlightSlide,
   alinti: quoteSlide,
+  kod: codeSlide,
   kapanis: closingSlide,
 } as const;
 

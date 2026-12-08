@@ -1,13 +1,14 @@
 import { canvasSizes, type DesignElement, type DesignFont, type SlideDesign } from "@/lib/posts/design";
 
 function primaryFont(font: DesignFont) {
-  const variable = font === "display" ? "--font-newsreader" : "--font-geist-sans";
+  const variable =
+    font === "display" ? "--font-newsreader" : font === "mono" ? "--font-geist-mono" : "--font-geist-sans";
   const raw = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
   const name = raw
     .split(",")[0]
     ?.trim()
     .replace(/^['"]|['"]$/g, "");
-  return name || (font === "display" ? "Georgia" : "sans-serif");
+  return name || (font === "display" ? "Georgia" : font === "mono" ? "monospace" : "sans-serif");
 }
 
 function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
@@ -101,7 +102,8 @@ function drawText(ctx: CanvasRenderingContext2D, item: DesignElement, canvasWidt
   ctx.textAlign = item.align;
   ctx.textBaseline = "top";
   if (item.role === "logo") ctx.letterSpacing = "0.12em";
-  const lines = wrapLines(ctx, item.text, boxW);
+  // Kod satırları olduğu gibi çizilir (girinti korunur, kırılmaz).
+  const lines = item.font === "mono" ? item.text.split("\n") : wrapLines(ctx, item.text, boxW);
   const lineHeight = item.fontSize * 1.2;
   lines.forEach((line, index) => {
     const y = boxY + index * lineHeight;
