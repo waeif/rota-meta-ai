@@ -58,6 +58,8 @@ export type Post = {
   createdAt: string;
   /** Planlanan ya da gerçekleşen yayın zamanı; taslaklarda boş olabilir. */
   publishAt: string | null;
+  /** Instagram'da paylaşıldıysa gönderinin bağlantısı. */
+  instagramPermalink: string | null;
 };
 
 export function isPostStatus(value: unknown): value is PostStatus {

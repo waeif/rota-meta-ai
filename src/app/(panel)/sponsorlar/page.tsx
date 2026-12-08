@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { isHiddenRoute } from "@/lib/navigation";
 import { sponsorStatusMeta, sponsorTierLabels, sponsors } from "@/lib/mock/club";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
@@ -8,6 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default function SponsorsPage() {
+  if (isHiddenRoute("/sponsorlar")) notFound();
   return (
     <div className="space-y-8">
       <PageHeader

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { isHiddenRoute } from "@/lib/navigation";
 import { speakerStatusMeta, speakers } from "@/lib/mock/club";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
@@ -9,6 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default function SpeakersPage() {
+  if (isHiddenRoute("/konusmacilar")) notFound();
   return (
     <div className="space-y-8">
       <PageHeader

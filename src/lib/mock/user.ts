@@ -1,3 +1,3 @@
 // Temsili veriler.
 
-export const INSTAGRAM_HANDLE = "rotametakariyer";
+export const INSTAGRAM_HANDLE = "barurotameta";

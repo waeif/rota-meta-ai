@@ -111,8 +111,8 @@ function drawText(ctx: CanvasRenderingContext2D, item: DesignElement, canvasWidt
   ctx.restore();
 }
 
-/** Slaytı tam çözünürlükte PNG olarak indirir. */
-export async function downloadSlide(slide: SlideDesign, filename: string) {
+/** Slaytı tam çözünürlükte bir tuvale çizer. */
+async function renderSlide(slide: SlideDesign) {
   const { width, height } = canvasSizes[slide.size];
   await document.fonts.ready;
   const canvas = document.createElement("canvas");
@@ -128,6 +128,18 @@ export async function downloadSlide(slide: SlideDesign, filename: string) {
     if (item.kind === "image" && item.src) drawImage(ctx, await loadImage(item.src), item, width, height);
     else if (item.kind === "text" && item.text) drawText(ctx, item, width, height);
   }
+  return canvas;
+}
+
+/** Instagram'a yüklenecek tam çözünürlüklü JPEG (data URL). Instagram yalnızca JPEG kabul eder. */
+export async function slideToJpeg(slide: SlideDesign) {
+  const canvas = await renderSlide(slide);
+  return canvas.toDataURL("image/jpeg", 0.92);
+}
+
+/** Slaytı tam çözünürlükte PNG olarak indirir. */
+export async function downloadSlide(slide: SlideDesign, filename: string) {
+  const canvas = await renderSlide(slide);
 
   const link = document.createElement("a");
   link.href = canvas.toDataURL("image/png");

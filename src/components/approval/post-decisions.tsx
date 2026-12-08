@@ -8,6 +8,7 @@ import { buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { PostStatusBadge } from "@/components/posts/post-status-badge";
+import { InstagramPublish } from "./instagram-publish";
 
 const tabs: { id: PostStatus; label: string }[] = [
   { id: "planlandi", label: "Onaylananlar" },
@@ -84,6 +85,17 @@ export function PostDecisions({ items, canDecide }: PostDecisionsProps) {
                   {item.reviewNote && <p className="mt-1 text-xs text-[#a2452f]">Gerekçe: {item.reviewNote}</p>}
                 </div>
                 <PostStatusBadge status={item.status} />
+                {item.status === "yayinlandi" && item.instagramPermalink && (
+                  <a
+                    href={item.instagramPermalink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={buttonStyles({ variant: "secondary", size: "sm" })}
+                  >
+                    <Icon name="external-link" className="size-3.5" />
+                    Instagram&apos;da aç
+                  </a>
+                )}
                 {canDecide && item.status !== "yayinlandi" && (
                   <button
                     type="button"
@@ -95,6 +107,7 @@ export function PostDecisions({ items, canDecide }: PostDecisionsProps) {
                     Kararı Geri Al
                   </button>
                 )}
+                {canDecide && item.status === "planlandi" && <InstagramPublish post={item} />}
               </li>
             ))}
           </ul>

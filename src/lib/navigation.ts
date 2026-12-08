@@ -7,6 +7,8 @@ export type NavItem = {
   icon: IconName;
   showPendingCount?: boolean;
   permission?: Permission;
+  /** Henüz geliştirilmedi: menüde gösterilmez, sayfası 404 döner. */
+  hidden?: boolean;
 };
 
 export const navigation: NavItem[] = [
@@ -31,9 +33,9 @@ export const navigation: NavItem[] = [
     icon: "shield-check",
     showPendingCount: true,
   },
-  { label: "Konuşmacılar", href: "/konusmacilar", icon: "mic" },
-  { label: "Etkinlikler", href: "/etkinlikler", icon: "ticket" },
-  { label: "Sponsorlar", href: "/sponsorlar", icon: "award" },
+  { label: "Konuşmacılar", href: "/konusmacilar", icon: "mic", hidden: true },
+  { label: "Etkinlikler", href: "/etkinlikler", icon: "ticket", hidden: true },
+  { label: "Sponsorlar", href: "/sponsorlar", icon: "award", hidden: true },
   {
     label: "Denetim Kaydı",
     href: "/denetim-kaydi",
@@ -47,6 +49,12 @@ export const navigation: NavItem[] = [
 export function navigationFor(role?: Role) {
   return navigation.filter(
     (item) =>
-      !item.permission || (role !== undefined && can(role, item.permission)),
+      !item.hidden &&
+      (!item.permission || (role !== undefined && can(role, item.permission))),
   );
+}
+
+/** Gizli (henüz geliştirilmemiş) sayfalar doğrudan adresle açılırsa 404 gösterilir. */
+export function isHiddenRoute(href: string) {
+  return navigation.some((item) => item.href === href && item.hidden);
 }

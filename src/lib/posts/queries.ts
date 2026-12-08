@@ -9,6 +9,8 @@ const COLUMNS = `
   author:profiles!posts_author_id_fkey(full_name, email),
   reviewer:profiles!posts_reviewed_by_fkey(full_name, email)
 `;
+/** Instagram migration'ı çalıştırıldıysa eklenen alanlar; çalıştırılmadıysa sorgu bunlarsız tekrarlanır. */
+const INSTAGRAM_COLUMNS = ", instagram_permalink";
 
 type ProfileRef = { full_name: string; email: string } | null;
 
@@ -34,6 +36,7 @@ type PostRow = {
   created_at: string;
   author: ProfileRef;
   reviewer: ProfileRef;
+  instagram_permalink?: string | null;
 };
 
 function profileName(profile: ProfileRef) {
@@ -74,6 +77,7 @@ function toPost(row: PostRow): Post {
     reviewNote: row.review_note,
     createdAt: row.created_at,
     publishAt: row.publish_at,
+    instagramPermalink: row.instagram_permalink ?? null,
   };
 }
 
@@ -91,13 +95,14 @@ export async function listPosts({
   limit = 300,
 }: ListOptions = {}): Promise<{ posts: Post[]; error: boolean }> {
   const supabase = await createClient();
-  let query = supabase.from("posts").select(COLUMNS);
-  if (statuses) query = query.in("status", statuses);
+  const run = (columns: string) => {
+    let query = supabase.from("posts").select(columns);
+    if (statuses) query = query.in("status", statuses);
+    return query.order(orderBy, { ascending, nullsFirst: false }).limit(limit).returns<PostRow[]>();
+  };
 
-  const { data, error } = await query
-    .order(orderBy, { ascending, nullsFirst: false })
-    .limit(limit)
-    .returns<PostRow[]>();
+  let { data, error } = await run(COLUMNS + INSTAGRAM_COLUMNS);
+  if (error?.code === "42703") ({ data, error } = await run(COLUMNS));
 
   if (error || !data) return { posts: [], error: true };
   return { posts: data.map(toPost), error: false };

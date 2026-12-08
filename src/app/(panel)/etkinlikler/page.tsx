@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { isHiddenRoute } from "@/lib/navigation";
 import { formatDate } from "@/lib/format";
 import { eventStatusMeta, events } from "@/lib/mock/club";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default function EventsPage() {
+  if (isHiddenRoute("/etkinlikler")) notFound();
   const sorted = [...events].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
   return (
